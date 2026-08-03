@@ -9,7 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:http_parser/http_parser.dart';
-import 'package:facesdk_plugin/facesdk_plugin.dart';
+import '../../service/face_service.dart';
 import 'package:flutter_exif_rotation/flutter_exif_rotation.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../service/api_service.dart';
@@ -30,7 +30,7 @@ class _EmployeeDataState extends State<EmployeeData> {
   final ImagePicker _picker = ImagePicker();
   bool _isUploading = false;
   String _searchQuery = ''; // For search functionality
-  final _facesdkPlugin = FacesdkPlugin();
+  FaceService? _faceService;
   final DbService _dbService = DbService();
 
   @override
@@ -47,82 +47,16 @@ class _EmployeeDataState extends State<EmployeeData> {
     });
   }
 
-  // Initialize FaceSDK
+  // Initialize FaceService (free, on-device - no license needed)
   Future<void> _initializeFaceSDK() async {
     try {
-      int facepluginState = -1;
-
-      if (Platform.isAndroid) {
-        facepluginState =
-            await _facesdkPlugin.setActivation(
-              "PjnUMBHfBhtT/oa8ySF6mwinqAj2oBls4vSsDmsdrpL/xHwPLtq9Dll/4IIe2KIkXQEh81/21yQhK"
-                  "AUQOmCvuuNcaZX+DS/EBhinprH+Y+XBzdGz2KWKEZjeDnhoSo8ql1CDDmMiCdRleZ7PbcPv10/dkdI"
-                  "mwGLFerErQxL/qKIz+8CQqOryw/7RjpNgkbpufY+Nd635HN3dbG4Z+AKdpsl2hB+hl/16O1IhQiGia"
-                  "4V2+1q9PsFfj6HFST+CQD17kXfsXkoQzMsFwQn4BSuyiiPUdHfJ+EFYMoeF96Jhqfe1CH3af41l0wK"
-                  "LNqXthBE24m96v06lDFPXkxDOCZCzug==",
-            ) ??
-            -1;
-      } else {
-        facepluginState =
-            await _facesdkPlugin.setActivation(
-              "LvqLS/kUqek3yNzQYaskd7H2oQZeZ/9msTJ16au/DAz0ZcDtnJUqlY6Du5YffkGKZ2oWlCrE8JBJfb"
-                  "rVcPvchPnZv6ZDOSZ9R1JCg+KlmyCQ2s6Xre6nhcjoAjvKbVhY3wFpwWOeKuvsCzv6hmKf5YBUMa6I"
-                  "yTwcqsoCKbcVq5mJDWbWpQXwKOiFXwhmyXHBruWzI1Jd6i6cNzYRixgqLWi1sS3Kak5EiHhc91TKPd"
-                  "LmZkLQQwWxr2OFSS8s3MRhrooAxxRU7XVglU+cg7tpqjvMcUSfbcLE8OYCV8DDIZfbBpEp5y1YN/gg"
-                  "OpX04tojhkSIhX9l5MRTiZfMdovaZg==",
-            ) ??
-            -1;
-      }
-
-      if (facepluginState == 0) {
-        facepluginState = await _facesdkPlugin.init() ?? -1;
-      }
-
-      if (facepluginState != 0) {
-        // FaceSDK Error Codes:
-        // 0 = SDK_SUCCESS
-        // -1 = SDK_LICENSE_KEY_ERROR (Invalid license key)
-        // -2 = SDK_LICENSE_APPID_ERROR (License doesn't match app ID/bundle ID)
-        // -3 = SDK_LICENSE_EXPIRED (License expired)
-        // -4 = SDK_NO_ACTIVATED (Not activated)
-        // -5 = SDK_INIT_ERROR (Initialization error)
-        
-        String errorMessage = 'Unknown error';
-        if (facepluginState == -1) {
-          errorMessage = 'Invalid license key';
-        } else if (facepluginState == -2) {
-          errorMessage = 'License App ID mismatch';
-        } else if (facepluginState == -3) {
-          errorMessage = 'License expired';
-        } else if (facepluginState == -4) {
-          errorMessage = 'Not activated';
-        } else if (facepluginState == -5) {
-          errorMessage = 'Initialization error';
-        }
-        
-        debugPrint(
-          'FaceSDK initialization failed with state: $facepluginState ($errorMessage)',
-        );
-        debugPrint('Android Package: com.kbyai.facerecognition_flutter');
-        debugPrint('iOS Bundle ID: com.example.employeeTrackingAndAttendanceApp');
-        
-        if (mounted) {
-          Fluttertoast.showToast(
-            msg: 'FaceSDK Error: $errorMessage (Code: $facepluginState)',
-            toastLength: Toast.LENGTH_LONG,
-            gravity: ToastGravity.BOTTOM,
-            backgroundColor: Colors.red,
-            textColor: Colors.white,
-          );
-        }
-      } else {
-        debugPrint('FaceSDK initialized successfully');
-      }
+      _faceService = await FaceService.getInstance();
+      debugPrint('FaceService initialized successfully');
     } catch (e) {
-      debugPrint('Error initializing FaceSDK: $e');
+      debugPrint('Error initializing FaceService: $e');
       if (mounted) {
         Fluttertoast.showToast(
-          msg: 'Error initializing FaceSDK: $e',
+          msg: 'Error initializing FaceService: $e',
           toastLength: Toast.LENGTH_LONG,
           gravity: ToastGravity.BOTTOM,
           backgroundColor: Colors.red,
@@ -163,10 +97,10 @@ class _EmployeeDataState extends State<EmployeeData> {
         path: tempFile.path,
       );
 
-      final result = await _facesdkPlugin.extractFaces(rotatedImage.path);
+      _faceService ??= await FaceService.getInstance();
+      final faceData = await _faceService!.extractFaces(rotatedImage.path);
 
-      if (result != null && result.isNotEmpty) {
-        final faceData = result[0];
+      if (faceData != null) {
         debugPrint(
           'Extracted face data: faceJpg=${faceData['faceJpg']?.length ?? 0} bytes, templates=${faceData['templates']?.length ?? 0} bytes',
         );

@@ -26,7 +26,11 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.kbyai.facerecognition_flutter"
+        // NOTE: this used to be "com.kbyai.facerecognition_flutter" - that was
+        // KBY-AI's own demo app package name, already used by someone else on
+        // Play Store, which is the root cause of the original rejection.
+        // Change this to YOUR own unique reverse-domain id before publishing.
+        applicationId = "com.example.attendance_app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 24

@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 import 'package:attendance_app/config/env_config.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:facesdk_plugin/facedetection_interface.dart';
-import 'package:facesdk_plugin/facesdk_plugin.dart';
+import 'liveness_screen.dart';
 import 'package:http/http.dart' as http;
+import '../../service/face_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../model/employee_model.dart';
 import '../../service/App_setting.dart';
@@ -38,8 +40,8 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn>
   String _clockTime = "";
   var _identifiedFace;
   var _enrolledFace;
-  final _facesdkPlugin = FacesdkPlugin();
-  FaceDetectionViewController? _faceDetectionViewController;
+  FaceService? _faceService;
+  bool _isScanning = false;
   Timer? _timeoutTimer;
   Timer? _displayTimer;
   bool _isLoading = false;
@@ -90,24 +92,43 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn>
 
     print('Recognizing user: Name: ${widget.user.name}, ID: ${widget.user.id}');
 
-    _timeoutTimer?.cancel();
-    _timeoutTimer = Timer(const Duration(seconds: 10), () async {
-      if (!_recognized && mounted) {
-        setState(() {
-          _statusMessage = "Face not detected.";
-        });
-        if (mounted) {
-          _loadPermission();
-        }
-      }
-    });
-
-    await _faceDetectionViewController?.startCamera(cameraLens ?? 1);
     if (mounted) {
       setState(() {
         _isLoading = false;
       });
     }
+
+    // Small delay so the scanning screen is visible before the liveness
+    // screen pops up on top of it.
+    await Future.delayed(const Duration(milliseconds: 300));
+    await _runFaceLivenessAndMatch();
+  }
+
+  /// Runs the on-device liveness check (blink) then matches the captured
+  /// face against widget.user.templates using FaceService.
+  Future<void> _runFaceLivenessAndMatch() async {
+    if (_recognized || !mounted || _isScanning) return;
+    _isScanning = true;
+
+    final result = await LivenessScreen.show(
+      context,
+      title: 'Face Recognition - Clock In',
+    );
+
+    _isScanning = false;
+
+    if (!mounted) return;
+
+    if (result == null || !result.success || result.capturedImage == null) {
+      setState(() {
+        _statusMessage = "Face not detected. Please try again.";
+      });
+      // Let user retry instead of navigating away
+      _isScanning = false;
+      return;
+    }
+
+    await onFaceDetected(result.capturedImage!);
   }
 
   void _loadPermission() async {
@@ -153,43 +174,41 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn>
     }
   }
 
-  Future<bool> onFaceDetected(faces) async {
+  /// [capturedImage] is the photo taken during the liveness check
+  /// (liveness itself is already confirmed by the time this runs).
+  Future<bool> onFaceDetected(File capturedImage) async {
     if (_recognized || !mounted) return false;
-    print('onFaceDetected called, faces: $faces');
-    setState(() {
-      _faces = faces;
-    });
+    print('onFaceDetected called with captured image');
 
     bool recognized = false;
     double similarity = -1;
-    double liveness = -1;
-    var identifiedFace;
+    Uint8List? identifiedFace;
 
     try {
-      if (faces.isNotEmpty) {
-        var face = faces[0];
+      _faceService ??= await FaceService.getInstance();
 
-        // Compare with the single user's template
-        if (widget.user.templates != null && face['templates'] != null) {
+      if (widget.user.templates != null) {
+        final extracted = await _faceService!.extractFaces(
+          capturedImage.path,
+        );
+
+        if (extracted != null) {
+          identifiedFace = extracted['faceJpg'];
           similarity =
-              await _facesdkPlugin.similarityCalculation(
-                face['templates'] as Uint8List, // Ensure non-null
-                widget.user.templates!, // Ensure non-null
+              await _faceService!.similarityCalculation(
+                extracted['templates'],
+                widget.user.templates,
               ) ??
               -1;
-        } else {
-          print(
-            'Templates missing: user=${widget.user.templates != null}, face=${face['templates'] != null}',
-          );
         }
+      } else {
+        print('Templates missing for enrolled user: ${widget.user.name}');
+      }
 
-        liveness = face['liveness'] ?? -1;
-        identifiedFace = face['faceJpg'];
-
-        // Check if this is the correct user
-        if (similarity > _identifyThreshold && liveness > _livenessThreshold) {
-          recognized = true;
-        }
+      // Liveness was already verified by FaceLiveness.show() (blink gesture),
+      // so we only need to check the match threshold here.
+      if (similarity > _identifyThreshold) {
+        recognized = true;
       }
 
       if (recognized) {
@@ -201,20 +220,18 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn>
             _recognized = true;
             _statusMessage = "Recognized ${widget.user.name}!";
             _identifiedSimilarity = similarity.toStringAsFixed(2);
-            _identifiedLiveness = liveness.toStringAsFixed(2);
+            _identifiedLiveness = "Live"; // confirmed via blink gesture
             _clockTime = "Clocked In: ${clockInTime.substring(11, 19)}";
             _enrolledFace = widget.user.faceJpg;
             _identifiedFace = identifiedFace;
             print('Face recognized: $_clockTime');
           });
         }
-
-        await _faceDetectionViewController?.stopCamera();
         _scanningAnimationController.stop();
-
+      } else {
         if (mounted) {
           setState(() {
-            _faces = null;
+            _statusMessage = "Face not recognized. Please try again.";
           });
         }
       }
@@ -504,7 +521,6 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn>
     _timeoutTimer?.cancel();
     _displayTimer?.cancel();
     _scanningAnimationController.dispose();
-    _faceDetectionViewController?.stopCamera();
     super.dispose();
   }
 
@@ -515,7 +531,6 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn>
         print('WillPopScope triggered');
         _timeoutTimer?.cancel();
         _displayTimer?.cancel();
-        await _faceDetectionViewController?.stopCamera();
         return true;
       },
       child: Scaffold(
@@ -536,46 +551,26 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn>
         ),
         body: Stack(
           children: [
-            // Camera view
-            FadeTransition(
-              opacity: _scanningAnimationController,
-              child: Container(
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: Theme.of(context).primaryColor,
-                    width: 2.0,
-                  ),
-                  borderRadius: BorderRadius.circular(12.0),
-                ),
-                margin: const EdgeInsets.all(16.0),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10.0),
-                  child: FaceDetectionView(
-                    onFaceDetectedCallback: onFaceDetected,
-                    controller: (controller) {
-                      _faceDetectionViewController = controller;
-                    },
-                  ),
-                ),
-              ),
-            ),
-
-            // Face detection overlay
+            // Placeholder background (actual camera opens in the
+            // FaceLiveness screen shown on top of this one).
             if (!_recognized)
-              Positioned.fill(
+              FadeTransition(
+                opacity: _scanningAnimationController,
                 child: Container(
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: Theme.of(context).primaryColor,
+                      width: 2.0,
+                    ),
+                    borderRadius: BorderRadius.circular(12.0),
+                    color: Colors.grey[900],
+                  ),
                   margin: const EdgeInsets.all(16.0),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10.0),
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: double.infinity,
-                      child: CustomPaint(
-                        painter: FacePainter(
-                          faces: _faces,
-                          livenessThreshold: _livenessThreshold,
-                        ),
-                      ),
+                  child: const Center(
+                    child: Icon(
+                      Icons.face_retouching_natural,
+                      color: Colors.white54,
+                      size: 100,
                     ),
                   ),
                 ),
@@ -623,6 +618,34 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn>
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+
+            // Retry button when face detection fails
+            if (!_recognized && !_isScanning && !_isLoading &&
+                _statusMessage.contains('not detected') ||
+                (!_recognized && !_isScanning && !_isLoading &&
+                 _statusMessage.contains('not recognized')))
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 40.0),
+                  child: ElevatedButton.icon(
+                    onPressed: () => _runFaceLivenessAndMatch(),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Scan Again'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.blueAccent,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 32,
+                        vertical: 14,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30),
+                      ),
                     ),
                   ),
                 ),
@@ -889,115 +912,4 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn>
       ),
     );
   }
-}
-
-// Keep the existing FaceDetectionView, FacePainter, and other classes unchanged
-// Just change the constructor calls to use the new single-user approach
-
-class FaceDetectionView extends StatefulWidget {
-  final Future<bool> Function(dynamic faces) onFaceDetectedCallback;
-  final Function(FaceDetectionViewController) controller;
-
-  const FaceDetectionView({
-    super.key,
-    required this.onFaceDetectedCallback,
-    required this.controller,
-  });
-
-  @override
-  State<FaceDetectionView> createState() => _FaceDetectionViewState();
-}
-
-class _FaceDetectionViewState extends State<FaceDetectionView>
-    implements FaceDetectionInterface {
-  @override
-  Future<void> onFaceDetected(faces) async {
-    await widget.onFaceDetectedCallback(faces);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      return AndroidView(
-        viewType: 'facedetectionview',
-        onPlatformViewCreated: _onPlatformViewCreated,
-      );
-    } else {
-      return UiKitView(
-        viewType: 'facedetectionview',
-        onPlatformViewCreated: _onPlatformViewCreated,
-      );
-    }
-  }
-
-  void _onPlatformViewCreated(int id) async {
-    final prefs = await SharedPreferences.getInstance();
-    var cameraLens = prefs.getInt("camera_lens");
-    final controller = FaceDetectionViewController(id, this);
-    widget.controller(controller);
-    await controller.initHandler();
-    int? livenessLevel = prefs.getInt("liveness_level");
-    await FacesdkPlugin().setParam({
-      'check_liveness_level': livenessLevel ?? 0,
-    });
-    await controller.startCamera(cameraLens ?? 1);
-  }
-}
-
-class FacePainter extends CustomPainter {
-  final dynamic faces;
-  final double livenessThreshold;
-
-  const FacePainter({required this.faces, required this.livenessThreshold});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (faces != null) {
-      var paint =
-          Paint()
-            ..color = const Color.fromARGB(0xff, 0xff, 0, 0)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 3;
-
-      for (var face in faces) {
-        double xScale = face['frameWidth'] / size.width;
-        double yScale = face['frameHeight'] / size.height;
-        String title = "";
-        Color color = const Color.fromARGB(0xff, 0xff, 0, 0);
-
-        if (face['liveness'] < livenessThreshold) {
-          color = const Color.fromARGB(0xff, 0xff, 0, 0);
-          title = "Spoof ${face['liveness'].toStringAsFixed(2)}";
-        } else {
-          color = const Color.fromARGB(0xff, 0, 0xff, 0);
-          title = "Real ${face['liveness'].toStringAsFixed(2)}";
-        }
-
-        TextSpan span = TextSpan(
-          style: TextStyle(color: color, fontSize: 20),
-          text: title,
-        );
-        TextPainter tp = TextPainter(
-          text: span,
-          textAlign: TextAlign.left,
-          textDirection: TextDirection.ltr,
-        );
-        tp.layout();
-        tp.paint(canvas, Offset(face['x1'] / xScale, face['y1'] / yScale - 30));
-
-        paint.color = color;
-        canvas.drawRect(
-          Offset(face['x1'] / xScale, face['y1'] / yScale) &
-              Size(
-                (face['x2'] - face['x1']) / xScale,
-                (face['y2'] - face['y1']) / yScale,
-              ),
-          paint,
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(CustomPainter oldDelegate) => true;
 }

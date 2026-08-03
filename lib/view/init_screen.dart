@@ -8,7 +8,7 @@ import 'package:lottie/lottie.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
-import 'package:facesdk_plugin/facesdk_plugin.dart';
+import '../service/face_service.dart';
 import 'package:google_fonts/google_fonts.dart'; // For custom fonts
 import 'package:salomon_bottom_bar/salomon_bottom_bar.dart'; // For a modern bottom nav bar
 import 'package:animated_text_kit/animated_text_kit.dart';
@@ -42,7 +42,7 @@ class _bottomNavBarState extends State<bottomNavBar>
   List<String> _permissions = [];
   final authService = AuthService();
   final dbService = DbService();
-  final _facesdkPlugin = FacesdkPlugin();
+  FaceService? _faceService;
   bool _isLoading = true;
   String? _userName;
   String? _userPhone;
@@ -286,10 +286,13 @@ class _bottomNavBarState extends State<bottomNavBar>
         return;
       }
 
-      if (_user!.faceJpg != null && _user!.templates != null) {
-        print('Face data already exists for user: ${_user!.name}');
+      if (_user!.faceJpg != null &&
+          _user!.templates != null &&
+          _user!.templates!.length == 1536) {
+        print('Valid MobileFaceNet face data already exists for user: ${_user!.name}');
         return;
       }
+
 
       if (_user!.photo != null && _user!.photo!.isNotEmpty) {
         print('Extracting face data from photo: ${_user!.photo}');
@@ -361,62 +364,11 @@ class _bottomNavBarState extends State<bottomNavBar>
 
   Future<void> _initializeFaceSDK() async {
     try {
-      int facepluginState = -1;
-
-      if (Platform.isAndroid) {
-        facepluginState =
-            await _facesdkPlugin.setActivation(
-              "PjnUMBHfBhtT/oa8ySF6mwinqAj2oBls4vSsDmsdrpL/xHwPLtq9Dll/4IIe2KIkXQEh81/21yQhK"
-                  "AUQOmCvuuNcaZX+DS/EBhinprH+Y+XBzdGz2KWKEZjeDnhoSo8ql1CDDmMiCdRleZ7PbcPv10/dkdI"
-                  "mwGLFerErQxL/qKIz+8CQqOryw/7RjpNgkbpufY+Nd635HN3dbG4Z+AKdpsl2hB+hl/16O1IhQiGia"
-                  "4V2+1q9PsFfj6HFST+CQD17kXfsXkoQzMsFwQn4BSuyiiPUdHfJ+EFYMoeF96Jhqfe1CH3af41l0wK"
-                  "LNqXthBE24m96v06lDFPXkxDOCZCzug==",
-            ) ??
-            -1;
-      } else {
-        facepluginState =
-            await _facesdkPlugin.setActivation(
-              "nLvqLS/kUqek3yNzQYaskd7H2oQZeZ/9msTJ16au/DAz0ZcDtnJUqlY6Du5YffkGKZ2oWlCrE8JBJfb"
-                  "rVcPvchPnZv6ZDOSZ9R1JCg+KlmyCQ2s6Xre6nhcjoAjvKbVhY3wFpwWOeKuvsCzv6hmKf5YBUMa6I"
-                  "yTwcqsoCKbcVq5mJDWbWpQXwKOiFXwhmyXHBruWzI1Jd6i6cNzYRixgqLWi1sS3Kak5EiHhc91TKPd"
-                  "LmZkLQQwWxr2OFSS8s3MRhrooAxxRU7XVglU+cg7tpqjvMcUSfbcLE8OYCV8DDIZfbBpEp5y1YN/gg"
-                  "OpX04tojhkSIhX9l5MRTiZfMdovaZg=",
-            ) ??
-            -1;
-      }
-
-      if (facepluginState == 0) {
-        facepluginState = await _facesdkPlugin.init() ?? -1;
-      }
-
-      if (facepluginState != 0) {
-        // FaceSDK Error Codes:
-        // 0 = SDK_SUCCESS
-        // -1 = SDK_LICENSE_KEY_ERROR (Invalid license key)
-        // -2 = SDK_LICENSE_APPID_ERROR (License doesn't match app ID/bundle ID)
-        // -3 = SDK_LICENSE_EXPIRED (License expired)
-        // -4 = SDK_NO_ACTIVATED (Not activated)
-        // -5 = SDK_INIT_ERROR (Initialization error)
-        
-        String errorMessage = 'Unknown error';
-        if (facepluginState == -1) {
-          errorMessage = 'Invalid license key';
-        } else if (facepluginState == -2) {
-          errorMessage = 'License App ID mismatch';
-        } else if (facepluginState == -3) {
-          errorMessage = 'License expired';
-        } else if (facepluginState == -4) {
-          errorMessage = 'Not activated';
-        } else if (facepluginState == -5) {
-          errorMessage = 'Initialization error';
-        }
-        
-        print('FaceSDK initialization failed with state: $facepluginState ($errorMessage)');
-        print('Android Package: com.kbyai.facerecognition_flutter');
-        print('iOS Bundle ID: com.example.employeeTrackingAndAttendanceApp');
-      }
+      // No license/activation needed anymore - face_match_liveness is
+      // a free, on-device package. We just create/reuse the singleton.
+      _faceService = await FaceService.getInstance();
     } catch (e) {
-      print('Error initializing FaceSDK: $e');
+      print('Error initializing FaceService: $e');
     }
   }
 
@@ -449,10 +401,10 @@ class _bottomNavBarState extends State<bottomNavBar>
         path: tempFile.path,
       );
 
-      final result = await _facesdkPlugin.extractFaces(rotatedImage.path);
+      _faceService ??= await FaceService.getInstance();
+      final faceData = await _faceService!.extractFaces(rotatedImage.path);
 
-      if (result != null && result.isNotEmpty) {
-        final faceData = result[0];
+      if (faceData != null) {
         print(
           'Extracted face data: faceJpg=${faceData['faceJpg']?.length ?? 0} bytes, templates=${faceData['templates']?.length ?? 0} bytes',
         );

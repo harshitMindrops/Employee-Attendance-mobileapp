@@ -5,7 +5,7 @@ import 'package:attendance_app/view/Screen/settings.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';
-import 'package:facesdk_plugin/facesdk_plugin.dart';
+import '../../service/face_service.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:geolocator/geolocator.dart';
@@ -37,7 +37,7 @@ class MyHomePage extends StatefulWidget {
 class MyHomePageState extends State<MyHomePage> {
   String _warningState = "";
   bool _visibleWarning = false;
-  final _facesdkPlugin = FacesdkPlugin();
+  FaceService? _faceService;
   final _dbService = DbService();
   bool _isLoading = true;
   EmployeeModel? _user;
@@ -61,97 +61,26 @@ class MyHomePageState extends State<MyHomePage> {
   }
 
   Future<void> init() async {
-    int facepluginState = -1;
     String warningState = "";
     bool visibleWarning = false;
 
     try {
-      if (Platform.isAndroid) {
-        facepluginState =
-            await _facesdkPlugin.setActivation(
-              "PjnUMBHfBhtT/oa8ySF6mwinqAj2oBls4vSsDmsdrpL/xHwPLtq9Dll/4IIe2KIkXQEh81/21yQhK"
-              "AUQOmCvuuNcaZX+DS/EBhinprH+Y+XBzdGz2KWKEZjeDnhoSo8ql1CDDmMiCdRleZ7PbcPv10/dkdI"
-              "mwGLFerErQxL/qKIz+8CQqOryw/7RjpNgkbpufY+Nd635HN3dbG4Z+AKdpsl2hB+hl/16O1IhQiGia"
-              "4V2+1q9PsFfj6HFST+CQD17kXfsXkoQzMsFwQn4BSuyiiPUdHfJ+EFYMoeF96Jhqfe1CH3af41l0wK"
-              "LNqXthBE24m96v06lDFPXkxDOCZCzug==",
-            ) ??
-            -1;
-      } else {
-        facepluginState =
-            await _facesdkPlugin.setActivation(
-              "LvqLS/kUqek3yNzQYaskd7H2oQZeZ/9msTJ16au/DAz0ZcDtnJUqlY6Du5YffkGKZ2oWlCrE8JBJfb"
-              "rVcPvchPnZv6ZDOSZ9R1JCg+KlmyCQ2s6Xre6nhcjoAjvKbVhY3wFpwWOeKuvsCzv6hmKf5YBUMa6I"
-              "yTwcqsoCKbcVq5mJDWbWpQXwKOiFXwhmyXHBruWzI1Jd6i6cNzYRixgqLWi1sS3Kak5EiHhc91TKPd"
-              "LmZkLQQwWxr2OFSS8s3MRhrooAxxRU7XVglU+cg7tpqjvMcUSfbcLE8OYCV8DDIZfbBpEp5y1YN/gg"
-              "OpX04tojhkSIhX9l5MRTiZfMdovaZg=",
-            ) ??
-            -1;
-      }
-
-      if (facepluginState == 0) {
-        facepluginState = await _facesdkPlugin.init() ?? -1;
-      }
+      // No license/activation needed anymore - face_match_liveness is
+      // free and on-device. Liveness gestures are configured per-screen
+      // (see face_recognition_ClockIn.dart / ClockOut.dart) instead of
+      // a global setParam call.
+      _faceService = await FaceService.getInstance();
     } catch (e) {
-      print('Error during FaceSDK activation/init: $e');
+      warningState = "FaceService failed to initialize! Error: $e";
+      visibleWarning = true;
+      print('Error during FaceService init: $e');
     }
 
     if (!mounted) return;
 
     await SettingsPageState.initSettings();
-    final prefs = await SharedPreferences.getInstance();
-    int? livenessLevel = prefs.getInt("liveliness_level");
-
-    try {
-      await _facesdkPlugin.setParam({
-        'check_liveness_level': livenessLevel ?? 0,
-      });
-    } catch (e) {
-      print('Error setting FaceSDK params: $e');
-    }
 
     await _loadData();
-
-    // FaceSDK Error Codes (from facesdk_api.h):
-    // 0 = SDK_SUCCESS
-    // -1 = SDK_LICENSE_KEY_ERROR (Invalid license key)
-    // -2 = SDK_LICENSE_APPID_ERROR (License doesn't match app ID/bundle ID)
-    // -3 = SDK_LICENSE_EXPIRED (License expired)
-    // -4 = SDK_NO_ACTIVATED (Not activated)
-    // -5 = SDK_INIT_ERROR (Initialization error)
-
-    if (facepluginState == -1) {
-      warningState = "Invalid license key! Please check your FaceSDK license.";
-      visibleWarning = true;
-      print('FaceSDK Error: Invalid license key (Error Code: -1)');
-      print('Android Package: com.kbyai.facerecognition_flutter');
-      print('iOS Bundle ID: com.example.employeeTrackingAndAttendanceApp');
-    } else if (facepluginState == -2) {
-      warningState =
-          "License App ID mismatch! License doesn't match app package/bundle ID.";
-      visibleWarning = true;
-      print('FaceSDK Error: License App ID mismatch (Error Code: -2)');
-      print('Android Package: com.kbyai.facerecognition_flutter');
-      print('iOS Bundle ID: com.example.employeeTrackingAndAttendanceApp');
-      print('Please ensure the license is generated for the correct app IDs.');
-    } else if (facepluginState == -3) {
-      warningState = "License expired! Please renew your FaceSDK license.";
-      visibleWarning = true;
-      print('FaceSDK Error: License expired (Error Code: -3)');
-    } else if (facepluginState == -4) {
-      warningState = "FaceSDK not activated! Please activate the license.";
-      visibleWarning = true;
-      print('FaceSDK Error: Not activated (Error Code: -4)');
-    } else if (facepluginState == -5) {
-      warningState =
-          "FaceSDK initialization error! Please check the SDK setup.";
-      visibleWarning = true;
-      print('FaceSDK Error: Initialization error (Error Code: -5)');
-    } else if (facepluginState != 0) {
-      warningState =
-          "FaceSDK error (Code: $facepluginState)! Please contact support.";
-      visibleWarning = true;
-      print('FaceSDK Error: Unknown error code $facepluginState');
-    }
 
     if (mounted) {
       setState(() {
@@ -1714,4 +1643,3 @@ class MyHomePageState extends State<MyHomePage> {
     );
   }
 }
-
