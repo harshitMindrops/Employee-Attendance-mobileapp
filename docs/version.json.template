@@ -1,0 +1,8 @@
+{
+  "versionName": "1.0.2",
+  "versionCode": 3,
+  "apkUrl": "https://attendance-api.mindrops.com/api/files/version/app-release-v1.0.2.apk",
+  "forceUpdate": false,
+  "message": "A new version is available with bug fixes and performance improvements."
+}
+
