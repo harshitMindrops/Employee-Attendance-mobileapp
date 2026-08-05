@@ -16,10 +16,10 @@ class DbService {
     try {
       _database = await openDatabase(
         join(await getDatabasesPath(), 'employee.db'),
-        version: 8,
+        version: 9,
         onCreate: (db, version) async {
           await db.execute(
-            'CREATE TABLE person(name TEXT PRIMARY KEY, faceJpg BLOB, templates BLOB, employeeId TEXT, id TEXT, phone TEXT, photo TEXT, shift_time TEXT, synced INTEGER DEFAULT 1)',
+            'CREATE TABLE person(name TEXT PRIMARY KEY, faceJpg BLOB, templates BLOB, employeeId TEXT, id TEXT, phone TEXT, photo TEXT, shift_time TEXT, face_id TEXT, synced INTEGER DEFAULT 1)',
           );
           await db.execute(
             'CREATE TABLE attendance(id INTEGER PRIMARY KEY AUTOINCREMENT, employeeId TEXT NOT NULL, name TEXT NOT NULL, clockIn TEXT, clockOut TEXT, date TEXT NOT NULL, synced INTEGER DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT, status TEXT DEFAULT "pending", last_sync_attempt TEXT, sync_error TEXT)',
@@ -90,6 +90,9 @@ class DbService {
               'UPDATE location_logs SET sync_status = CASE WHEN synced = 1 THEN 1 ELSE 0 END',
             );
           }
+          if (oldVersion < 9) {
+            await db.execute('ALTER TABLE person ADD COLUMN face_id TEXT');
+          }
         },
       );
       await cleanUpDuplicateAttendance();
@@ -138,6 +141,36 @@ class DbService {
       where: 'id = ?',
       whereArgs: [person.id],
       conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Get person by faceId
+  Future<EmployeeModel?> getPersonByFaceId(String faceId) async {
+    final db = await database;
+    final List<Map<String, dynamic>> maps = await db.query(
+      'person',
+      where: 'face_id = ?',
+      whereArgs: [faceId],
+    );
+
+    if (maps.isEmpty) {
+      return null;
+    }
+
+    return EmployeeModel.fromMap(maps.first);
+  }
+
+  /// Update user faceId
+  Future<void> updatePersonFaceId({
+    required String name,
+    required String faceId,
+  }) async {
+    final db = await database;
+    await db.update(
+      'person',
+      {'face_id': faceId},
+      where: 'name = ?',
+      whereArgs: [name],
     );
   }
 

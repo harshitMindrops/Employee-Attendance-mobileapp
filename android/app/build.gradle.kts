@@ -33,7 +33,7 @@ android {
         applicationId = "com.example.attendance_app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = 24
+        minSdk = 26
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -66,6 +66,12 @@ android {
                 "proguard-rules.pro"
             )
         }
+    }
+
+    // Prevent TFLite model files from being compressed in the APK.
+    // Compressed .tflite files cannot be memory-mapped at runtime → "unable to process face data"
+    androidResources {
+        noCompress += listOf("tflite", "lite")
     }
 }
 

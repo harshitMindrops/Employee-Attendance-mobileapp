@@ -11,6 +11,8 @@ class EmployeeModel {
   final String? photo;
   final String? shiftTime;
 
+  final String? faceId;
+
   const EmployeeModel({
     required this.name,
     this.faceJpg,
@@ -20,6 +22,7 @@ class EmployeeModel {
     this.phone,
     this.photo,
     this.shiftTime,
+    this.faceId,
   });
 
   factory EmployeeModel.fromMap(Map<String, dynamic> data) {
@@ -32,6 +35,7 @@ class EmployeeModel {
       phone: data['phone'],
       photo: data['photo'],
       shiftTime: data['shift_time'],
+      faceId: data['face_id'],
     );
   }
 
@@ -45,6 +49,7 @@ class EmployeeModel {
       'phone': phone,
       'photo': photo,
       'shift_time': shiftTime,
+      'face_id': faceId,
     };
   }
 }

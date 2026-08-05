@@ -5,18 +5,34 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep old facesdk if still referenced
 -keep class com.kbyai.facesdk.** {*;}
+
+# ─── flutter_face_liveness ────────────────────────────────────────────────────
+-keep class com.infotech.face_liveness.** { *; }
+-keep class com.infotech.flutter_face_liveness.** { *; }
+-keepclassmembers class com.infotech.** { *; }
+
+# ─── TensorFlow Lite ─────────────────────────────────────────────────────────
+-keep class org.tensorflow.** { *; }
+-keep class org.tensorflow.lite.** { *; }
+-keepclassmembers class org.tensorflow.lite.** { *; }
+-dontwarn org.tensorflow.**
+
+# ─── Google ML Kit Face Detection ────────────────────────────────────────────
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.vision.** { *; }
+-dontwarn com.google.mlkit.**
+
+# ─── CameraX ─────────────────────────────────────────────────────────────────
+-keep class androidx.camera.** { *; }
+-dontwarn androidx.camera.**
+
+# ─── Flutter / Dart reflection ───────────────────────────────────────────────
+-keep class io.flutter.** { *; }
+-keep class io.flutter.plugins.** { *; }
+
+# ─── Keep TFLite model assets from being compressed/stripped ─────────────────
+-keepclassmembers class * {
+    @org.tensorflow.lite.support.metadata.MetadataExtractor *;
+}

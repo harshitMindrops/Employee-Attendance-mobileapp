@@ -9,9 +9,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:http_parser/http_parser.dart';
-import '../../service/face_service.dart';
-import 'package:flutter_exif_rotation/flutter_exif_rotation.dart';
-import 'package:path_provider/path_provider.dart';
 import '../../service/api_service.dart';
 import '../../service/auth_service.dart';
 import '../../service/db_service.dart';
@@ -30,14 +27,12 @@ class _EmployeeDataState extends State<EmployeeData> {
   final ImagePicker _picker = ImagePicker();
   bool _isUploading = false;
   String _searchQuery = ''; // For search functionality
-  FaceService? _faceService;
   final DbService _dbService = DbService();
 
   @override
   void initState() {
     super.initState();
     _fetchData();
-    _initializeFaceSDK();
   }
 
   // Fetch employee data from API
@@ -45,25 +40,6 @@ class _EmployeeDataState extends State<EmployeeData> {
     setState(() {
       _futureData = ApiService().fetchData();
     });
-  }
-
-  // Initialize FaceService (free, on-device - no license needed)
-  Future<void> _initializeFaceSDK() async {
-    try {
-      _faceService = await FaceService.getInstance();
-      debugPrint('FaceService initialized successfully');
-    } catch (e) {
-      debugPrint('Error initializing FaceService: $e');
-      if (mounted) {
-        Fluttertoast.showToast(
-          msg: 'Error initializing FaceService: $e',
-          toastLength: Toast.LENGTH_LONG,
-          gravity: ToastGravity.BOTTOM,
-          backgroundColor: Colors.red,
-          textColor: Colors.white,
-        );
-      }
-    }
   }
 
   // Download image from URL
@@ -84,38 +60,11 @@ class _EmployeeDataState extends State<EmployeeData> {
     }
   }
 
-  // Extract face features from image
+  // Extract face features from image (deprecated, managed by flutter_face_liveness)
   Future<Map<String, Uint8List>?> _extractFaceFeatures(
     Uint8List imageBytes,
   ) async {
-    try {
-      final tempDir = await getTemporaryDirectory();
-      final tempFile = File('${tempDir.path}/temp_image.jpg');
-      await tempFile.writeAsBytes(imageBytes);
-
-      var rotatedImage = await FlutterExifRotation.rotateImage(
-        path: tempFile.path,
-      );
-
-      _faceService ??= await FaceService.getInstance();
-      final faceData = await _faceService!.extractFaces(rotatedImage.path);
-
-      if (faceData != null) {
-        debugPrint(
-          'Extracted face data: faceJpg=${faceData['faceJpg']?.length ?? 0} bytes, templates=${faceData['templates']?.length ?? 0} bytes',
-        );
-        return {
-          'faceJpg': faceData['faceJpg'] as Uint8List,
-          'templates': faceData['templates'] as Uint8List,
-        };
-      } else {
-        debugPrint('No faces detected in the image');
-        return null;
-      }
-    } catch (e) {
-      debugPrint('Error extracting face features: $e');
-      return null;
-    }
+    return null;
   }
 
   // Handle sign-out process

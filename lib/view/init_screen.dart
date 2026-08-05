@@ -1,14 +1,13 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
-import 'package:flutter_exif_rotation/flutter_exif_rotation.dart';
+
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:lottie/lottie.dart';
-import 'package:path_provider/path_provider.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:http/http.dart' as http;
-import '../service/face_service.dart';
+
 import 'package:google_fonts/google_fonts.dart'; // For custom fonts
 import 'package:salomon_bottom_bar/salomon_bottom_bar.dart'; // For a modern bottom nav bar
 import 'package:animated_text_kit/animated_text_kit.dart';
@@ -42,7 +41,6 @@ class _bottomNavBarState extends State<bottomNavBar>
   List<String> _permissions = [];
   final authService = AuthService();
   final dbService = DbService();
-  FaceService? _faceService;
   bool _isLoading = true;
   String? _userName;
   String? _userPhone;
@@ -52,7 +50,7 @@ class _bottomNavBarState extends State<bottomNavBar>
   bool _isServiceInitialized = false;
   final TrackingService _trackingService = TrackingService();
   final AppVersionService _appVersionService = AppVersionService();
-  Timer? _faceExtractTimer;
+  // _faceExtractTimer removed: face verification now handled by flutter_face_liveness via face_id
 
   // Color Palette
   final Color primaryColor = const Color(0xFF4A90E2); // Blue
@@ -80,20 +78,11 @@ class _bottomNavBarState extends State<bottomNavBar>
       await _checkAndResumeTracking();
     });
 
-    _faceExtractTimer = Timer.periodic(const Duration(minutes: 1), (_) async {
-      if (!mounted) return;
-      print("⏳ Checking face is extracted again...");
-      await _extractFaceDataIfNeeded();
-      if (!mounted) return;
-      await _loadUserInfo();
-    });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _faceExtractTimer?.cancel();
-    _faceExtractTimer = null;
     super.dispose();
   }
 
@@ -275,152 +264,13 @@ class _bottomNavBarState extends State<bottomNavBar>
     }
   }
 
+  // Legacy face extraction removed: flutter_face_liveness now handles all
+  // face verification via persistent face_id (FID-xxxx). No photo processing needed.
   Future<void> _extractFaceDataIfNeeded() async {
-    try {
-      if (_user == null) {
-        _user = await dbService.getUser();
-        print('Fetched user for face extraction: ${_user?.name ?? "null"}');
-      }
-      if (_user == null) {
-        print('No user found in database');
-        return;
-      }
-
-      if (_user!.faceJpg != null &&
-          _user!.templates != null &&
-          _user!.templates!.isNotEmpty) {
-        print('Valid face data already exists for user: ${_user!.name}');
-        return;
-      }
-
-
-      if (_user!.photo != null && _user!.photo!.isNotEmpty) {
-        print('Extracting face data from photo: ${_user!.photo}');
-
-        await _initializeFaceSDK();
-
-        final imageBytes = await _downloadImage("${_user!.photo}");
-
-        if (imageBytes == null) {
-          print('Failed to download user photo');
-          return;
-        }
-
-        final extractionResult = await _extractFaceFeatures(imageBytes);
-        if (extractionResult != null &&
-            extractionResult['faceJpg'] != null &&
-            extractionResult['templates'] != null) {
-          await dbService.updateUserFaceData(
-            name: _user!.name,
-            faceJpg: extractionResult['faceJpg']!,
-            templates: extractionResult['templates']!,
-          );
-
-          print(
-            'Successfully extracted and saved face data for user: ${_user!.name}',
-          );
-          Fluttertoast.showToast(
-            msg: 'Face data processed successfully!',
-            toastLength: Toast.LENGTH_SHORT,
-            gravity: ToastGravity.BOTTOM,
-            backgroundColor: Colors.green,
-            textColor: Colors.white,
-          );
-
-          if (mounted) {
-            setState(() {
-              _user = EmployeeModel(
-                name: _user!.name,
-                photo: _user!.photo,
-                faceJpg: extractionResult['faceJpg']!,
-                templates: extractionResult['templates']!,
-              );
-            });
-          }
-        } else {
-          print('Failed to extract face features or data is null');
-          Fluttertoast.showToast(
-            msg: 'Could not process face data from photo.',
-            toastLength: Toast.LENGTH_LONG,
-            gravity: ToastGravity.BOTTOM,
-            backgroundColor: Colors.orange,
-            textColor: Colors.white,
-          );
-        }
-      } else {
-        print('No photo URL found for user: ${_user!.name}');
-      }
-    } catch (e) {
-      print('Error extracting face data: $e');
-      Fluttertoast.showToast(
-        msg: 'Error processing face data: $e',
-        toastLength: Toast.LENGTH_LONG,
-        gravity: ToastGravity.BOTTOM,
-        backgroundColor: Colors.red,
-        textColor: Colors.white,
-      );
-    }
+    // No-op: superseded by flutter_face_liveness face_id flow
   }
 
-  Future<void> _initializeFaceSDK() async {
-    try {
-      // No license/activation needed anymore - face_match_liveness is
-      // a free, on-device package. We just create/reuse the singleton.
-      _faceService = await FaceService.getInstance();
-    } catch (e) {
-      print('Error initializing FaceService: $e');
-    }
-  }
-
-  Future<Uint8List?> _downloadImage(String imageUrl) async {
-    try {
-      print('Dowloading image from URL: $imageUrl');
-      final response = await http.get(Uri.parse(imageUrl));
-      if (response.statusCode == 200) {
-        print('Downloaded image: ${response.bodyBytes.length} bytes');
-        return response.bodyBytes;
-      } else {
-        print('Failed to download image: ${response.statusCode}');
-        return null;
-      }
-    } catch (e) {
-      print('Error downloading image: $e');
-      return null;
-    }
-  }
-
-  Future<Map<String, Uint8List>?> _extractFaceFeatures(
-    Uint8List imageBytes,
-  ) async {
-    try {
-      final tempDir = await getTemporaryDirectory();
-      final tempFile = File('${tempDir.path}/temp_image.jpg');
-      await tempFile.writeAsBytes(imageBytes);
-
-      var rotatedImage = await FlutterExifRotation.rotateImage(
-        path: tempFile.path,
-      );
-
-      _faceService ??= await FaceService.getInstance();
-      final faceData = await _faceService!.extractFaces(rotatedImage.path);
-
-      if (faceData != null) {
-        print(
-          'Extracted face data: faceJpg=${faceData['faceJpg']?.length ?? 0} bytes, templates=${faceData['templates']?.length ?? 0} bytes',
-        );
-        return {
-          'faceJpg': faceData['faceJpg'] as Uint8List,
-          'templates': faceData['templates'] as Uint8List,
-        };
-      } else {
-        print('No faces detected in the image');
-        return null;
-      }
-    } catch (e) {
-      print('Error extracting face features: $e');
-      return null;
-    }
-  }
+  // _initializeFaceSDK, _downloadImage, _extractFaceFeatures removed (legacy stubs)
 
   void _onItemTapped(int index) {
     setState(() {

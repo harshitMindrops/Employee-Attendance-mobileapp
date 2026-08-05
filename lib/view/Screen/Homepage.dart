@@ -5,7 +5,6 @@ import 'package:attendance_app/view/Screen/settings.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';
-import '../../service/face_service.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:geolocator/geolocator.dart';
@@ -37,7 +36,6 @@ class MyHomePage extends StatefulWidget {
 class MyHomePageState extends State<MyHomePage> {
   String _warningState = "";
   bool _visibleWarning = false;
-  FaceService? _faceService;
   final _dbService = DbService();
   bool _isLoading = true;
   EmployeeModel? _user;
@@ -63,18 +61,6 @@ class MyHomePageState extends State<MyHomePage> {
   Future<void> init() async {
     String warningState = "";
     bool visibleWarning = false;
-
-    try {
-      // No license/activation needed anymore - face_match_liveness is
-      // free and on-device. Liveness gestures are configured per-screen
-      // (see face_recognition_ClockIn.dart / ClockOut.dart) instead of
-      // a global setParam call.
-      _faceService = await FaceService.getInstance();
-    } catch (e) {
-      warningState = "FaceService failed to initialize! Error: $e";
-      visibleWarning = true;
-      print('Error during FaceService init: $e');
-    }
 
     if (!mounted) return;
 
@@ -148,17 +134,8 @@ class MyHomePageState extends State<MyHomePage> {
         return;
       }
 
-      if (_user!.faceJpg == null || _user!.templates == null) {
-        print('Warning: User ${_user!.name} has no face data');
-        Fluttertoast.showToast(
-          msg:
-              'Face data not available. Please restart the app to process face data.',
-          toastLength: Toast.LENGTH_LONG,
-          gravity: ToastGravity.BOTTOM,
-          backgroundColor: Colors.orange,
-          textColor: Colors.white,
-        );
-      }
+      // Note: faceJpg/templates check removed — face verification now uses
+      // flutter_face_liveness face_id, not legacy MobileFaceNet embeddings.
 
       if (mounted) {
         setState(() {});
@@ -1317,10 +1294,7 @@ class MyHomePageState extends State<MyHomePage> {
                       // Clock In Card
                       Expanded(
                         child: GestureDetector(
-                          onTap: _user != null &&
-                                  _user!.faceJpg != null &&
-                                  _user!.templates != null &&
-                                  !_isLoggedIn
+                          onTap: _user != null && !_isLoggedIn
                               ? () async {
                                   bool hasPermissions =
                                       await _checkAndRequestPermissions();
@@ -1414,10 +1388,7 @@ class MyHomePageState extends State<MyHomePage> {
                       // Clock Out Card
                       Expanded(
                         child: GestureDetector(
-                          onTap: _user != null &&
-                                  _user!.faceJpg != null &&
-                                  _user!.templates != null &&
-                                  _isLoggedIn
+                          onTap: _user != null && _isLoggedIn
                               ? () {
                                   Navigator.pushReplacement(
                                     context,
