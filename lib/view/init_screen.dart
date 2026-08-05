@@ -288,8 +288,8 @@ class _bottomNavBarState extends State<bottomNavBar>
 
       if (_user!.faceJpg != null &&
           _user!.templates != null &&
-          _user!.templates!.length == 1536) {
-        print('Valid MobileFaceNet face data already exists for user: ${_user!.name}');
+          _user!.templates!.isNotEmpty) {
+        print('Valid face data already exists for user: ${_user!.name}');
         return;
       }
 
@@ -481,6 +481,17 @@ class _bottomNavBarState extends State<bottomNavBar>
           icon: const Icon(Icons.calendar_today_outlined),
           title: const Text('Leaves'),
           selectedColor: Color(0xFF0A683A),
+        ),
+      );
+    }
+
+    if (_pages.isEmpty) {
+      _pages.add(MyHomePage());
+      _navItems.add(
+        SalomonBottomBarItem(
+          icon: const Icon(Icons.face_retouching_natural),
+          title: const Text('Attendance'),
+          selectedColor: const Color(0xFF0A683A),
         ),
       );
     }

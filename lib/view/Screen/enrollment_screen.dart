@@ -49,10 +49,12 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
 
   Future<void> _getAppVersion() async {
     final pkg = await PackageInfo.fromPlatform();
+    if (!mounted) return;
     setState(() => _version = pkg.version);
   }
 
   Future<void> _loadSitesForDropdown() async {
+    if (!mounted) return;
     setState(() {
       _isSitesLoading = true;
       _selectedSiteError = null;
@@ -60,6 +62,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
     final token = await SharedPreferences.getInstance().then(
       (p) => p.getString('auth_token') ?? '',
     );
+    if (!mounted) return;
     if (token.isEmpty) {
       setState(() {
         _selectedSiteError = 'Authentication token missing.';
@@ -69,11 +72,13 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
     }
     try {
       final sites = await _apiService.getSite();
+      if (!mounted) return;
       setState(() {
         _sites = List<Map<String, dynamic>>.from(sites);
         _isSitesLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _selectedSiteError = 'Failed to load sites.';
         _isSitesLoading = false;

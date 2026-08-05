@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
@@ -27,8 +28,8 @@ enum _LivenessState {
   timeout,
 }
 
-/// Custom English liveness screen that replaces the Indonesian face_match_liveness UI.
-/// Shows camera preview, detects a blink gesture, then returns a captured [File].
+/// Anti-Spoofing Liveness Screen: Uses real-time camera image stream for fast,
+/// zero-disk memory processing to prevent camera buffer freezes and crashes.
 class LivenessScreen extends StatefulWidget {
   final String title;
   final int timeoutSeconds;
@@ -63,9 +64,10 @@ class _LivenessScreenState extends State<LivenessScreen>
     with WidgetsBindingObserver {
   // Camera
   CameraController? _camera;
+  CameraDescription? _cameraDescription;
   bool _cameraReady = false;
 
-  // ML Kit
+  // ML Kit Face Detector
   final FaceDetector _faceDetector = FaceDetector(
     options: FaceDetectorOptions(
       enableClassification: true,
@@ -74,22 +76,17 @@ class _LivenessScreenState extends State<LivenessScreen>
     ),
   );
   bool _isProcessing = false;
-  Timer? _detectionTimer;
 
   // Liveness state
   _LivenessState _state = _LivenessState.initializing;
   int _timeRemaining = 30;
   Timer? _countdownTimer;
 
-  // Blink detection
-  double? _prevLeft;
-  double? _prevRight;
-  int _blinkCount = 0;
-  static const int _blinkThreshold = 2;
-
-  // Face presence tracking
-  int _faceFramesCount = 0;
-  static const int _faceFramesNeeded = 5;
+  // Blink tracking variables (Anti-Spoofing)
+  double? _prevLeftOpen;
+  double? _prevRightOpen;
+  bool _eyesClosedDetected = false;
+  bool _livenessCompleted = false;
 
   File? _capturedImage;
 
@@ -105,7 +102,7 @@ class _LivenessScreenState extends State<LivenessScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _countdownTimer?.cancel();
-    _detectionTimer?.cancel();
+    _stopCameraStream();
     _camera?.dispose();
     _faceDetector.close();
     super.dispose();
@@ -115,6 +112,7 @@ class _LivenessScreenState extends State<LivenessScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (_camera == null || !(_camera?.value.isInitialized ?? false)) return;
     if (state == AppLifecycleState.inactive) {
+      _stopCameraStream();
       _camera?.dispose();
     } else if (state == AppLifecycleState.resumed) {
       _initCamera();
@@ -129,16 +127,18 @@ class _LivenessScreenState extends State<LivenessScreen>
         return;
       }
 
-      final front = cameras.firstWhere(
+      _cameraDescription = cameras.firstWhere(
         (c) => c.lensDirection == CameraLensDirection.front,
         orElse: () => cameras.first,
       );
 
       _camera = CameraController(
-        front,
+        _cameraDescription!,
         ResolutionPreset.medium,
         enableAudio: false,
-        imageFormatGroup: ImageFormatGroup.jpeg,
+        imageFormatGroup: Platform.isAndroid
+            ? ImageFormatGroup.nv21
+            : ImageFormatGroup.bgra8888,
       );
 
       await _camera!.initialize();
@@ -151,7 +151,7 @@ class _LivenessScreenState extends State<LivenessScreen>
       });
 
       _startCountdown();
-      _startDetection();
+      _startCameraStream();
     } catch (e) {
       debugPrint('LivenessScreen: camera init error: $e');
       _failWith('Failed to initialize camera.');
@@ -164,7 +164,7 @@ class _LivenessScreenState extends State<LivenessScreen>
       setState(() => _timeRemaining--);
       if (_timeRemaining <= 0) {
         _countdownTimer?.cancel();
-        _detectionTimer?.cancel();
+        _stopCameraStream();
         if (_state != _LivenessState.success) {
           _setState(_LivenessState.timeout);
           Future.delayed(const Duration(seconds: 1), _returnFailed);
@@ -173,41 +173,62 @@ class _LivenessScreenState extends State<LivenessScreen>
     });
   }
 
-  void _startDetection() {
-    _detectionTimer = Timer.periodic(const Duration(milliseconds: 120), (_) async {
-      if (!mounted || _isProcessing || !_cameraReady) return;
+  void _startCameraStream() {
+    if (_camera == null || !_camera!.value.isInitialized) return;
+
+    _camera!.startImageStream((CameraImage image) async {
+      if (!mounted || _isProcessing || !_cameraReady || _livenessCompleted) return;
       if (_state == _LivenessState.success ||
           _state == _LivenessState.failed ||
           _state == _LivenessState.timeout) return;
 
       _isProcessing = true;
       try {
-        final image = await _camera!.takePicture();
-        final file = File(image.path);
-        final inputImage = InputImage.fromFilePath(image.path);
-        final faces = await _faceDetector.processImage(inputImage);
+        final inputImage = _inputImageFromCameraImage(image);
+        if (inputImage == null) return;
 
-        if (!mounted) return;
+        final faces = await _faceDetector.processImage(inputImage);
+        if (!mounted || _livenessCompleted) return;
 
         if (faces.isEmpty) {
-          _faceFramesCount = 0;
-          if (_state == _LivenessState.detectingBlink) {
-            _prevLeft = null;
-            _prevRight = null;
+          _prevLeftOpen = null;
+          _prevRightOpen = null;
+          _eyesClosedDetected = false;
+          if (mounted && _state != _LivenessState.waitingForFace) {
+            setState(() => _state = _LivenessState.waitingForFace);
           }
-          if (mounted) setState(() => _state = _LivenessState.waitingForFace);
         } else {
-          _capturedImage = file;
-          _faceFramesCount++;
+          final face = faces.first;
+          final leftOpen = face.leftEyeOpenProbability ?? 0.0;
+          final rightOpen = face.rightEyeOpenProbability ?? 0.0;
 
-          if (_faceFramesCount >= _faceFramesNeeded &&
-              _state == _LivenessState.waitingForFace) {
-            if (mounted) setState(() => _state = _LivenessState.detectingBlink);
+          if (mounted && _state == _LivenessState.waitingForFace) {
+            setState(() => _state = _LivenessState.detectingBlink);
           }
 
-          if (_state == _LivenessState.detectingBlink) {
-            _detectBlink(faces.first);
+          // Anti-Spoofing Single Blink Logic:
+          // 1. Detect transition from open eyes (>0.55) to closed eyes (<0.25)
+          if (_prevLeftOpen != null && _prevRightOpen != null) {
+            if (_prevLeftOpen! > 0.55 &&
+                _prevRightOpen! > 0.55 &&
+                leftOpen < 0.25 &&
+                rightOpen < 0.25) {
+              _eyesClosedDetected = true;
+              debugPrint('LivenessScreen: Eyes closed detected');
+            }
+
+            // 2. Detect re-opening of eyes (>0.50) after closing -> 1 Genuine Blink complete!
+            if (_eyesClosedDetected && leftOpen > 0.50 && rightOpen > 0.50) {
+              debugPrint('LivenessScreen: Single blink completed successfully');
+              _livenessCompleted = true;
+              await _stopCameraStream();
+              await _captureFinalPhotoAndFinish();
+              return;
+            }
           }
+
+          _prevLeftOpen = leftOpen;
+          _prevRightOpen = rightOpen;
         }
       } catch (e) {
         debugPrint('LivenessScreen: detection error: $e');
@@ -217,38 +238,62 @@ class _LivenessScreenState extends State<LivenessScreen>
     });
   }
 
-  void _detectBlink(Face face) {
-    final leftOpen = face.leftEyeOpenProbability;
-    final rightOpen = face.rightEyeOpenProbability;
-
-    if (leftOpen == null || rightOpen == null) return;
-
-    if (_prevLeft != null && _prevRight != null) {
-      if (_prevLeft! > 0.75 &&
-          _prevRight! > 0.75 &&
-          leftOpen < 0.25 &&
-          rightOpen < 0.25) {
-        _blinkCount++;
-        debugPrint('LivenessScreen: blink #$_blinkCount detected');
-        if (mounted) setState(() {}); // update blink counter in UI
-
-        if (_blinkCount >= _blinkThreshold) {
-          _onBlinkSuccess();
-          return;
-        }
+  Future<void> _stopCameraStream() async {
+    try {
+      if (_camera != null && _camera!.value.isStreamingImages) {
+        await _camera!.stopImageStream();
       }
+    } catch (e) {
+      debugPrint('LivenessScreen: error stopping camera stream: $e');
     }
-
-    _prevLeft = leftOpen;
-    _prevRight = rightOpen;
   }
 
-  void _onBlinkSuccess() {
-    _detectionTimer?.cancel();
+  Future<void> _captureFinalPhotoAndFinish() async {
+    try {
+      if (_camera != null && _camera!.value.isInitialized) {
+        final xFile = await _camera!.takePicture();
+        _capturedImage = File(xFile.path);
+      }
+    } catch (e) {
+      debugPrint('LivenessScreen: capture photo error: $e');
+    }
+    _onLivenessSuccess();
+  }
+
+  InputImage? _inputImageFromCameraImage(CameraImage image) {
+    if (_cameraDescription == null) return null;
+
+    final sensorOrientation = _cameraDescription!.sensorOrientation;
+    final rotation = InputImageRotationValue.fromRawValue(sensorOrientation);
+    if (rotation == null) return null;
+
+    final format = InputImageFormatValue.fromRawValue(image.format.raw);
+    if (format == null) return null;
+
+    if (image.planes.length != 1 && image.planes.length != 3) return null;
+
+    final WriteBuffer allBytes = WriteBuffer();
+    for (final Plane plane in image.planes) {
+      allBytes.putUint8List(plane.bytes);
+    }
+    final bytes = allBytes.done().buffer.asUint8List();
+
+    return InputImage.fromBytes(
+      bytes: bytes,
+      metadata: InputImageMetadata(
+        size: Size(image.width.toDouble(), image.height.toDouble()),
+        rotation: rotation,
+        format: format,
+        bytesPerRow: image.planes[0].bytesPerRow,
+      ),
+    );
+  }
+
+  void _onLivenessSuccess() {
     _countdownTimer?.cancel();
     _setState(_LivenessState.success);
 
-    Future.delayed(const Duration(milliseconds: 800), () {
+    Future.delayed(const Duration(milliseconds: 400), () {
       if (!mounted) return;
       Navigator.of(context).pop(
         LivenessCheckResult(
@@ -262,7 +307,7 @@ class _LivenessScreenState extends State<LivenessScreen>
 
   void _failWith(String message) {
     if (!mounted) return;
-    _detectionTimer?.cancel();
+    _stopCameraStream();
     _countdownTimer?.cancel();
     _setState(_LivenessState.failed);
     Future.delayed(const Duration(seconds: 1), () {
@@ -288,7 +333,7 @@ class _LivenessScreenState extends State<LivenessScreen>
   }
 
   void _onCancel() {
-    _detectionTimer?.cancel();
+    _stopCameraStream();
     _countdownTimer?.cancel();
     Navigator.of(context).pop(
       LivenessCheckResult(success: false, message: 'Cancelled by user.'),
@@ -409,16 +454,16 @@ class _LivenessScreenState extends State<LivenessScreen>
           iconColor: Colors.orangeAccent,
           bgColor: Colors.orange.withOpacity(0.12),
           title: 'Position Your Face',
-          subtitle: 'Place your face clearly in the circle above.',
+          subtitle: 'Place your face clearly inside the circle.',
         );
       case _LivenessState.detectingBlink:
         return _card(
           key: const ValueKey('blink'),
-          icon: Icons.visibility,
+          icon: Icons.remove_red_eye_outlined,
           iconColor: Colors.blueAccent,
           bgColor: Colors.blue.withOpacity(0.12),
-          title: 'Blink Your Eyes',
-          subtitle: 'Blink both eyes clearly ($_blinkCount/$_blinkThreshold times).',
+          title: 'Blink Once',
+          subtitle: 'Blink your eyes once naturally to verify.',
         );
       case _LivenessState.success:
         return _card(

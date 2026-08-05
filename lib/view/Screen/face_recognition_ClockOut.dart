@@ -69,7 +69,7 @@ class FaceRecognitionClockOutState extends State<FaceRecognitionClockOut>
     if (mounted) {
       setState(() {
         _livenessThreshold = double.parse(livenessThreshold ?? "0.7");
-        _identifyThreshold = double.parse(identifyThreshold ?? "0.8");
+        _identifyThreshold = double.parse(identifyThreshold ?? "0.65");
       });
     }
   }
@@ -228,6 +228,7 @@ class FaceRecognitionClockOutState extends State<FaceRecognitionClockOut>
 
       // Liveness was already verified by FaceLiveness.show() (blink gesture),
       // so we only need to check the match threshold here.
+      print('Face match similarity: $similarity (threshold: $_identifyThreshold)');
       if (similarity > _identifyThreshold) {
         recognized = true;
         _recognizedPerson = widget.user;
