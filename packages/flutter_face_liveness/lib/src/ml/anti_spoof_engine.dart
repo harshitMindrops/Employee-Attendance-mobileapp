@@ -90,11 +90,28 @@ class AntiSpoofEngine {
     scores['pose'] = poseScore;
 
     // ── Signal 4: Natural eye probabilities ─────────────────────────────────
-    final lp = face.leftEyeOpenProbability;
-    final rp = face.rightEyeOpenProbability;
-    final bothExact0 = lp == 0.0 && rp == 0.0;
-    final bothExact1 = lp == 1.0 && rp == 1.0;
-    final naturalEyes = !(bothExact0 || bothExact1);
+    // A single frame with exact 0.0/1.0 is NORMAL — it happens on every real
+    // blink's apex (eyes fully closed) and on a clear open-eye frame. What's
+    // actually suspicious is a STATIC photo/replay, where the value stays
+    // pinned at exact 0.0 or 1.0 across many consecutive frames with zero
+    // variation. So we check persistence over recent history, not a single
+    // frame — otherwise this signal fires exactly when a genuine blink
+    // happens and drags the composite score below threshold at the worst
+    // possible moment.
+    const int _naturalEyesLookback = 4;
+    final recentLeft = _leftEyeHistory.length >= _naturalEyesLookback
+        ? _leftEyeHistory.sublist(_leftEyeHistory.length - _naturalEyesLookback)
+        : _leftEyeHistory;
+    final recentRight = _rightEyeHistory.length >= _naturalEyesLookback
+        ? _rightEyeHistory.sublist(_rightEyeHistory.length - _naturalEyesLookback)
+        : _rightEyeHistory;
+    final persistentExact0 = recentLeft.length >= _naturalEyesLookback &&
+        recentLeft.every((v) => v == 0.0) &&
+        recentRight.every((v) => v == 0.0);
+    final persistentExact1 = recentLeft.length >= _naturalEyesLookback &&
+        recentLeft.every((v) => v == 1.0) &&
+        recentRight.every((v) => v == 1.0);
+    final naturalEyes = !(persistentExact0 || persistentExact1);
     final naturalScore = naturalEyes ? 1.0 : 0.1;
     scores['natural_eyes'] = naturalScore;
     if (!naturalEyes) reasons.add('suspicious eye probabilities');

@@ -146,13 +146,18 @@ class LivenessEngine extends ChangeNotifier {
     }
 
     // ── Anti-spoof ─────────────────────────────────────────────────────────
+    // Important: even on a failed frame we still feed the blink detector below
+    // (via _processAction) when the current action is `blink`. A single-frame
+    // anti-spoof dip must not cost us the exact instant the eyes are closed —
+    // that's the one frame blink detection actually needs to see. We only
+    // withhold *completion* of the action, not the detector's internal state
+    // update, so a fast blink isn't silently dropped.
+    bool antiSpoofFailedThisFrame = false;
     if (_config.enableAntiSpoof) {
       final humanResult = _humanValidator.validate(face, quality: quality);
       _lastConfidenceScore = humanResult.confidence;
       if (!humanResult.isValid) {
-        _consecutivePassiveFrames = 0;
-        _setStatus(DetectionStatus.fakeDetected);
-        return;
+        antiSpoofFailedThisFrame = true;
       }
     }
 
@@ -160,6 +165,13 @@ class LivenessEngine extends ChangeNotifier {
     final action = currentAction;
     if (action == null) {
       if (_sequence.isEmpty) {
+        // Passive liveness has no discrete "moment" to protect, so a failed
+        // anti-spoof frame here safely resets the clean-frame streak as before.
+        if (antiSpoofFailedThisFrame) {
+          _consecutivePassiveFrames = 0;
+          _setStatus(DetectionStatus.fakeDetected);
+          return;
+        }
         _consecutivePassiveFrames++;
         _setStatus(DetectionStatus.actionInProgress);
         // Require 12 consecutive clean frames (~400ms at 30fps) before completing.
@@ -169,6 +181,18 @@ class LivenessEngine extends ChangeNotifier {
           _complete();
         }
       }
+      return;
+    }
+
+    // For an active challenge (e.g. blink), still feed this frame to the
+    // detector even if anti-spoof flagged it — see comment above. The blink
+    // detector's internal close/open timestamps need every frame to catch a
+    // fast blink; withholding just this one frame is what silently ate the
+    // blink before. We only skip *completing* the action on a failed frame,
+    // and only for actions other than blink, where losing a frame is safe.
+    if (antiSpoofFailedThisFrame && action != LivenessAction.blink) {
+      _consecutivePassiveFrames = 0;
+      _setStatus(DetectionStatus.fakeDetected);
       return;
     }
 
