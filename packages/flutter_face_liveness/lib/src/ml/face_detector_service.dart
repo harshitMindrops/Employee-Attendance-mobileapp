@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:io';
 import 'dart:ui' show Size;
 
@@ -63,6 +64,7 @@ class FaceDetectorService {
   FaceMeshDetector? _meshDetector;
   bool _isDisposed  = false;
   int  _frameCount  = 0;
+  bool _isMeshRunning = false;
   FaceMeshData? _lastMeshData;
 
   FaceDetectorService({bool enableFaceMesh = false}) {
@@ -128,26 +130,36 @@ class FaceDetectorService {
           .map((f) => FaceData.fromFace(f, imageSize))
           .toList();
 
-      // ── Face Mesh (optional, every 3rd frame) ────────────────────────────
-      // Runs after face detection so we skip heavy mesh work on empty frames.
-      FaceMeshData? meshData = _lastMeshData;
+      // ── Face Mesh (optional, every 3rd frame, fire-and-forget) ───────────
+      // IMPORTANT: this must NOT be awaited here. CameraService drops any
+      // camera frame that arrives while _processFrame is still running
+      // (see CameraService._isProcessingFrame), so awaiting mesh detection
+      // — which is noticeably heavier than plain face detection — created a
+      // periodic latency spike every 3rd processed frame. Camera frames
+      // landing inside that spike were silently discarded, which occasionally
+      // swallowed a real blink whose closed-eye frame happened to fall in
+      // that gap. Mesh is only ever used as a supplementary OR-signal
+      // alongside ML Kit's per-frame eye-open probability (see
+      // BlinkDetector), so a slightly stale mesh result is fine — it doesn't
+      // need to block the next frame from being processed.
+      final meshData = _lastMeshData;
       if (_meshDetector != null && faceData.isNotEmpty) {
         _frameCount++;
-        if (_frameCount % 3 == 0) {
-          try {
-            final meshes = await _meshDetector!.processImage(inputImage);
-            if (meshes.isNotEmpty) {
+        if (_frameCount % 3 == 0 && !_isMeshRunning) {
+          _isMeshRunning = true;
+          unawaited(_meshDetector!.processImage(inputImage).then((meshes) {
+            _isMeshRunning = false;
+            if (!_isDisposed && meshes.isNotEmpty) {
               _lastMeshData = FaceMeshData.tryFromMesh(meshes.first);
-              meshData      = _lastMeshData;
             }
-          } catch (e) {
+          }).catchError((e) {
+            _isMeshRunning = false;
             debugPrint('[FaceDetectorService] FaceMesh error: $e');
-          }
+          }));
         }
       } else if (faceData.isEmpty) {
         // Reset cache when face disappears so stale data isn't applied on re-entry.
         _lastMeshData = null;
-        meshData      = null;
       }
 
       // iOS camera provides BGRA8888; Android provides NV21 (via FrameProcessor).

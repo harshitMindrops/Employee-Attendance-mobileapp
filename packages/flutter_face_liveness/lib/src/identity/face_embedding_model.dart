@@ -7,16 +7,32 @@ import 'package:tflite_flutter/tflite_flutter.dart';
 
 import 'face_model_downloader.dart';
 
-/// Wraps the FaceNet TFLite model (auto-downloaded on first use).
+/// Wraps a face-embedding TFLite model (auto-downloaded on first use).
 ///
-/// Architecture : FaceNet (float32)
-/// Input        : [1, 160, 160, 3] — pixel values normalised to [-1, 1]
-/// Output       : [1, 128]         — L2-normalised face embedding
+/// The model source can vary at runtime — the primary download is a
+/// MobileFaceNet model (typically 112×112 input, 192-dim output), with a
+/// FaceNet model (160×160 input, 128-dim output) as fallback. These two
+/// architectures do NOT share input/output shapes, so instead of assuming
+/// one, this class reads the *actual* shapes off the loaded interpreter.
+/// Feeding a model the wrong input size causes internal fixed-shape RESHAPE
+/// nodes to fail ("num_input_elements != num_output_elements") even though
+/// the model loads successfully — hardcoding shapes here previously caused
+/// exactly that failure whenever the MobileFaceNet model was the one that
+/// actually got downloaded/cached.
 class FaceEmbeddingModel {
-  static const int inputSize    = 160;
-  static const int embeddingSize = 128;
+  // Used only if shape introspection fails for some reason.
+  static const int _fallbackInputSize    = 160;
+  static const int _fallbackEmbeddingSize = 128;
 
   Interpreter? _interpreter;
+  int _inputSize     = _fallbackInputSize;
+  int _embeddingSize = _fallbackEmbeddingSize;
+
+  /// Square input side length (pixels) required by the currently loaded model.
+  int get inputSize => _inputSize;
+
+  /// Embedding vector length produced by the currently loaded model.
+  int get embeddingSize => _embeddingSize;
 
   bool get isLoaded => _interpreter != null;
 
@@ -29,9 +45,33 @@ class FaceEmbeddingModel {
 
     try {
       final opts = InterpreterOptions()..threads = 2;
-      _interpreter = Interpreter.fromFile(File(modelPath), options: opts);
-      _interpreter!.allocateTensors();
-      debugPrint('[FaceEmbeddingModel] FaceNet loaded from $modelPath');
+      final interpreter = Interpreter.fromFile(File(modelPath), options: opts);
+      interpreter.allocateTensors();
+
+      // Read the model's real tensor shapes instead of assuming a fixed
+      // architecture — see class doc for why this matters.
+      final inputShape  = interpreter.getInputTensor(0).shape;  // [1, H, W, 3]
+      final outputShape = interpreter.getOutputTensor(0).shape; // [1, N]
+
+      if (inputShape.length == 4 && inputShape[1] == inputShape[2] && inputShape[1] > 0) {
+        _inputSize = inputShape[1];
+      } else {
+        debugPrint('[FaceEmbeddingModel] Unexpected input shape $inputShape, '
+            'falling back to ${_fallbackInputSize}x$_fallbackInputSize');
+        _inputSize = _fallbackInputSize;
+      }
+
+      if (outputShape.length == 2 && outputShape[1] > 0) {
+        _embeddingSize = outputShape[1];
+      } else {
+        debugPrint('[FaceEmbeddingModel] Unexpected output shape $outputShape, '
+            'falling back to $_fallbackEmbeddingSize');
+        _embeddingSize = _fallbackEmbeddingSize;
+      }
+
+      _interpreter = interpreter;
+      debugPrint('[FaceEmbeddingModel] Loaded from $modelPath '
+          '(input=${_inputSize}x$_inputSize, embeddingSize=$_embeddingSize)');
     } catch (e) {
       _interpreter = null;
       // Corrupted cache — delete and rethrow so the next call re-downloads
@@ -40,15 +80,24 @@ class FaceEmbeddingModel {
     }
   }
 
-  /// Returns an L2-normalised 128-dim face embedding, or `null` on error.
+  /// Returns an L2-normalised face embedding, or `null` on error.
   ///
-  /// [input] must be a [Float32List] of length `160 * 160 * 3`,
-  /// with pixel values in the range [-1, 1].
+  /// [input] must be a [Float32List] of length `inputSize * inputSize * 3`,
+  /// with pixel values in the range [-1, 1]. Use [inputSize] to size the
+  /// preprocessing step correctly for whichever model is currently loaded.
   List<double>? infer(Float32List input) {
     if (_interpreter == null) return null;
+    final expected = _inputSize * _inputSize * 3;
+    if (input.length != expected) {
+      debugPrint('[FaceEmbeddingModel] Preprocessed input has ${input.length} '
+          'elements but the loaded model expects $expected '
+          '(${_inputSize}x$_inputSize x3). Preprocessing must use '
+          'FaceEmbeddingModel.inputSize.');
+      return null;
+    }
     try {
-      final inputTensor  = input.reshape([1, inputSize, inputSize, 3]);
-      final outputBuffer = [List<double>.filled(embeddingSize, 0.0)];
+      final inputTensor  = input.reshape([1, _inputSize, _inputSize, 3]);
+      final outputBuffer = [List<double>.filled(_embeddingSize, 0.0)];
       _interpreter!.run(inputTensor, outputBuffer);
       return _l2Normalize(outputBuffer[0]);
     } catch (e) {

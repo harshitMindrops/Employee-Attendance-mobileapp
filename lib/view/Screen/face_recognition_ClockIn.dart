@@ -53,26 +53,31 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
     if (_recognized || _isSubmitting) return;
 
     final faceId = result.faceId;
-    print('FlutterFaceLiveness success! Session: ${result.sessionId}, FaceId: $faceId');
+    print('FlutterFaceLiveness success! Session: ${result.sessionId}, FaceId: $faceId, matchScore: ${result.faceMatchScore}');
 
     final db = DbService();
     await db.init();
 
     if (_userStoredFaceId == null || _userStoredFaceId!.isEmpty) {
-      // First-time face association for this employee
+      // First-time face enrollment for this employee — no baseline yet, so accept it.
       if (faceId != null && faceId.isNotEmpty) {
         await db.updatePersonFaceId(name: widget.user.name, faceId: faceId);
         setState(() {
           _userStoredFaceId = faceId;
         });
+      } else {
+        _handleLivenessFailed("Could not register your face. Please try again.");
+        return;
       }
     } else {
-      // Update stored faceId on successful live verification to refine baseline
-      if (faceId != null && faceId.isNotEmpty && faceId != _userStoredFaceId) {
-        await db.updatePersonFaceId(name: widget.user.name, faceId: faceId);
-        setState(() {
-          _userStoredFaceId = faceId;
-        });
+      // ✅ Actual identity verification: the scanned face MUST match this
+      // employee's previously enrolled faceId. Do NOT overwrite the stored
+      // baseline here — that was the bug letting any face mark attendance.
+      if (faceId == null || faceId != _userStoredFaceId) {
+        _handleLivenessFailed(
+          "Face does not match ${widget.user.name}'s registered face. Attendance not marked.",
+        );
+        return;
       }
     }
 
@@ -322,6 +327,7 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
               config: LivenessConfig(
                 enableFaceId: true,
                 faceIdMode: FaceIdMode.auto,
+                faceIdSimilarityThreshold: 0.82,
                 enableAntiSpoof: true,
                 enableVideoReplayDetection: false,
                 videoReplayThreshold: 0.15,

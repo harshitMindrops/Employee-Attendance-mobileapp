@@ -163,6 +163,9 @@ class FaceIdentityService {
       bbox: faceBoundingBox, sensorOrientation: sensorOrientation,
       leftEyeX: leftEyeX, leftEyeY: leftEyeY,
       rightEyeX: rightEyeX, rightEyeY: rightEyeY,
+      // Must match whichever model actually got loaded (MobileFaceNet vs
+      // FaceNet expect different input resolutions) — see FaceEmbeddingModel.
+      targetSize: _model.inputSize,
     ));
     if (input == null) return null;
     return _model.infer(input);
@@ -516,6 +519,7 @@ class _PreprocessInput {
     required this.imageBytes, required this.imageWidth, required this.imageHeight,
     required this.bbox, required this.sensorOrientation,
     this.leftEyeX, this.leftEyeY, this.rightEyeX, this.rightEyeY,
+    this.targetSize = FacePreprocessor.defaultTargetSize,
   });
   final Uint8List imageBytes;
   final int imageWidth;
@@ -526,6 +530,7 @@ class _PreprocessInput {
   final double? leftEyeY;
   final double? rightEyeX;
   final double? rightEyeY;
+  final int targetSize;
 }
 
 Float32List? _runPreprocess(_PreprocessInput inp) =>
@@ -535,4 +540,5 @@ Float32List? _runPreprocess(_PreprocessInput inp) =>
       sensorOrientation: inp.sensorOrientation,
       leftEyeX: inp.leftEyeX, leftEyeY: inp.leftEyeY,
       rightEyeX: inp.rightEyeX, rightEyeY: inp.rightEyeY,
+      targetSize: inp.targetSize,
     );

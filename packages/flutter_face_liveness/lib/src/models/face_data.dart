@@ -53,8 +53,18 @@ class FaceData {
       headEulerAngleX: face.headEulerAngleX ?? 0.0,
       headEulerAngleY: correctedYaw,
       headEulerAngleZ: face.headEulerAngleZ ?? 0.0,
-      leftEyeOpenProbability: face.leftEyeOpenProbability ?? 1.0,
-      rightEyeOpenProbability: face.rightEyeOpenProbability ?? 1.0,
+      // NOTE: fall back to a NEUTRAL value (between BlinkDetector's
+      // _closedThreshold=0.68 and _openThreshold=0.70), not 1.0 ("open").
+      // ML Kit returns null for eye-open probability precisely when its
+      // classifier isn't confident — which happens most often during the
+      // actual eye-transition frames of a real blink (motion blur / partial
+      // closure). Defaulting that to 1.0 actively told BlinkDetector "eyes
+      // are open" on exactly the frames that should have registered as
+      // closing, intermittently swallowing real blinks. 0.69 sits inside
+      // BlinkDetector's hysteresis gap, so a null reading just leaves the
+      // last known open/closed state untouched instead of biasing it.
+      leftEyeOpenProbability: face.leftEyeOpenProbability ?? 0.69,
+      rightEyeOpenProbability: face.rightEyeOpenProbability ?? 0.69,
       smilingProbability: face.smilingProbability ?? 0.0,
       trackingId: face.trackingId,
       imageSize: imageSize,

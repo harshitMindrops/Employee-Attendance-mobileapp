@@ -4,24 +4,33 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
-/// Crops a face region from a raw camera frame and converts it to
-/// a 160×160 Float32 RGB tensor (values in [-1, 1]) suitable as
-/// MobileFaceNet / FaceNet input.
+/// Crops a face region from a raw camera frame and converts it to a
+/// square Float32 RGB tensor (values in [-1, 1]) suitable as embedding-model
+/// input.
+///
+/// [targetSize] must match [FaceEmbeddingModel.inputSize] of whichever model
+/// is actually loaded (MobileFaceNet and FaceNet expect different input
+/// resolutions) — passing a mismatched size here is what causes the
+/// embedding model's internal RESHAPE nodes to fail at inference time, since
+/// a wrong-size input changes every downstream feature-map dimension.
 ///
 /// When eye positions are supplied, an eye-aligned similarity transform is
 /// applied so that both eyes land at fixed target coordinates in every output
 /// image. This dramatically reduces intra-person embedding variance and
 /// separates same-person and different-person similarity distributions.
 class FacePreprocessor {
-  static const int targetSize = 160;
+  /// Default used only when no explicit [prepare.targetSize] is supplied.
+  static const int defaultTargetSize = 160;
 
-  // Target eye layout inside the 160×160 output tensor.
-  // Left eye at (48, 60), right eye at (112, 60) — standard FaceNet alignment.
-  static const double _tgtMidX    = 80.0;   // (48 + 112) / 2
-  static const double _tgtMidY    = 60.0;
-  static const double _tgtEyeDist = 64.0;   // 112 - 48
+  // Target eye layout as fractions of targetSize, tuned at 160×160
+  // (left eye at (48,60), right eye at (112,60) — standard FaceNet
+  // alignment) and scaled proportionally for other input sizes.
+  static const double _tgtMidXFrac    = 80.0 / 160.0;
+  static const double _tgtMidYFrac    = 60.0 / 160.0;
+  static const double _tgtEyeDistFrac = 64.0 / 160.0;
 
-  /// Returns a [Float32List] of length `160 * 160 * 3`, or `null` on error.
+  /// Returns a [Float32List] of length `targetSize * targetSize * 3`, or
+  /// `null` on error.
   ///
   /// [imageBytes]       — NV21 bytes (Android) or BGRA8888 bytes (iOS).
   /// [imageWidth]       — original frame width (before any ML Kit rotation).
@@ -30,6 +39,8 @@ class FacePreprocessor {
   /// [sensorOrientation]— degrees (0, 90, 180, 270) as reported by the camera.
   /// [leftEyeX/Y]       — left-eye landmark in ML Kit output space (optional).
   /// [rightEyeX/Y]      — right-eye landmark in ML Kit output space (optional).
+  /// [targetSize]       — output square side length; must match the
+  ///                      embedding model's expected input size.
   ///
   /// When eye positions are provided, an eye-aligned crop is used (preferred).
   /// Falls back to padded-bbox crop when eye positions are absent.
@@ -43,6 +54,7 @@ class FacePreprocessor {
     double? leftEyeY,
     double? rightEyeX,
     double? rightEyeY,
+    int targetSize = defaultTargetSize,
   }) {
     try {
       final hasEyes = leftEyeX != null && leftEyeY != null &&
@@ -54,10 +66,11 @@ class FacePreprocessor {
           final aligned = _alignedCropBgra(
             imageBytes, imageWidth, imageHeight,
             leftEyeX, leftEyeY, rightEyeX, rightEyeY,
+            targetSize,
           );
           if (aligned != null) return aligned;
         }
-        return _fromBgra(imageBytes, imageWidth, imageHeight, bbox);
+        return _fromBgra(imageBytes, imageWidth, imageHeight, bbox, targetSize);
       }
 
       // Android: NV21, ML Kit landmarks are in rotated display space.
@@ -67,10 +80,11 @@ class FacePreprocessor {
         final aligned = _alignedCropNv21(
           imageBytes, imageWidth, imageHeight,
           le.$1, le.$2, re.$1, re.$2,
+          targetSize,
         );
         if (aligned != null) return aligned;
       }
-      return _fromNv21(imageBytes, imageWidth, imageHeight, bbox, sensorOrientation);
+      return _fromNv21(imageBytes, imageWidth, imageHeight, bbox, sensorOrientation, targetSize);
     } catch (e) {
       debugPrint('[FacePreprocessor] $e');
       return null;
@@ -82,9 +96,10 @@ class FacePreprocessor {
   static Float32List? _alignedCropBgra(
     Uint8List bytes, int w, int h,
     double lex, double ley, double rex, double rey,
+    int targetSize,
   ) {
     return _alignedCrop(
-      bytes, w, h, lex, ley, rex, rey,
+      bytes, w, h, lex, ley, rex, rey, targetSize,
       (sx, sy) {
         final p = (sy * w + sx) * 4;
         return [bytes[p + 2] & 0xFF, bytes[p + 1] & 0xFF, bytes[p] & 0xFF];
@@ -97,9 +112,10 @@ class FacePreprocessor {
   static Float32List? _alignedCropNv21(
     Uint8List nv21, int w, int h,
     double lex, double ley, double rex, double rey,
+    int targetSize,
   ) {
     return _alignedCrop(
-      nv21, w, h, lex, ley, rex, rey,
+      nv21, w, h, lex, ley, rex, rey, targetSize,
       (sx, sy) => _yuv2rgb(nv21, sx, sy, w, h),
     );
   }
@@ -118,14 +134,19 @@ class FacePreprocessor {
   static Float32List? _alignedCrop(
     Uint8List bytes, int w, int h,
     double lex, double ley, double rex, double rey,
+    int targetSize,
     List<int> Function(int sx, int sy) samplePixel,
   ) {
+    final tgtMidX    = _tgtMidXFrac * targetSize;
+    final tgtMidY    = _tgtMidYFrac * targetSize;
+    final tgtEyeDist = _tgtEyeDistFrac * targetSize;
+
     final dx = rex - lex, dy = rey - ley;
     final srcDist = math.sqrt(dx * dx + dy * dy);
     if (srcDist < 8) return null; // eye landmarks too close — unreliable
 
     final srcAngle = math.atan2(dy, dx);
-    final scale    = _tgtEyeDist / srcDist;
+    final scale    = tgtEyeDist / srcDist;
     final srcMx    = (lex + rex) / 2;
     final srcMy    = (ley + rey) / 2;
     // Inverse similarity transform: rotate by +srcAngle to undo the forward -srcAngle rotation.
@@ -139,8 +160,8 @@ class FacePreprocessor {
     for (int oy = 0; oy < targetSize; oy++) {
       for (int ox = 0; ox < targetSize; ox++) {
         // Inverse similarity transform: output pixel → fractional source coords
-        final ddx = (ox - _tgtMidX) / scale;
-        final ddy = (oy - _tgtMidY) / scale;
+        final ddx = (ox - tgtMidX) / scale;
+        final ddy = (oy - tgtMidY) / scale;
         final sxf = srcMx + ddx * cosA - ddy * sinA;
         final syf = srcMy + ddx * sinA + ddy * cosA;
 
@@ -184,12 +205,12 @@ class FacePreprocessor {
 
   // ── Fallback: bbox-padded crop (no eye positions) ─────────────────────────
 
-  static Float32List _fromBgra(Uint8List bytes, int w, int h, Rect bbox) {
+  static Float32List _fromBgra(Uint8List bytes, int w, int h, Rect bbox, int targetSize) {
     final r = _padBbox(bbox, w.toDouble(), h.toDouble());
-    return _resampleBgra(bytes, w, h, r);
+    return _resampleBgra(bytes, w, h, r, targetSize);
   }
 
-  static Float32List _resampleBgra(Uint8List bytes, int w, int h, Rect crop) {
+  static Float32List _resampleBgra(Uint8List bytes, int w, int h, Rect crop, int targetSize) {
     final out = Float32List(targetSize * targetSize * 3);
     int i = 0;
     final x0 = crop.left.toInt().clamp(0, w - 1);
@@ -210,7 +231,7 @@ class FacePreprocessor {
   }
 
   static Float32List _fromNv21(
-    Uint8List nv21, int origW, int origH, Rect rotBbox, int sensorOri,
+    Uint8List nv21, int origW, int origH, Rect rotBbox, int sensorOri, int targetSize,
   ) {
     final origBbox = _bboxToOriginal(rotBbox, origW, origH, sensorOri);
     final x0 = origBbox.left.toInt().clamp(0, origW - 1);
