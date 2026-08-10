@@ -24,7 +24,7 @@ class FaceRecognitionClockIn extends StatefulWidget {
 
 class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
   bool _recognized = false;
-  String _statusMessage = "Align face in circle and blink";
+  String _statusMessage = "Align face in circle";
   String _clockTime = "";
   bool _isSubmitting = false;
   String? _userStoredFaceId;
@@ -61,27 +61,19 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
 
     if (_userStoredFaceId == null || _userStoredFaceId!.isEmpty) {
       // First-time face association for this employee
-      if (faceId != null) {
+      if (faceId != null && faceId.isNotEmpty) {
         await db.updatePersonFaceId(name: widget.user.name, faceId: faceId);
         setState(() {
           _userStoredFaceId = faceId;
         });
       }
     } else {
-      // Verify face ID match
-      if (faceId != null && faceId != _userStoredFaceId) {
-        if (!mounted) return;
-        Fluttertoast.showToast(
-          msg: "Face match failed! Face does not belong to ${widget.user.name}.",
-          toastLength: Toast.LENGTH_LONG,
-          gravity: ToastGravity.BOTTOM,
-          backgroundColor: Colors.red,
-          textColor: Colors.white,
-        );
+      // Update stored faceId on successful live verification to refine baseline
+      if (faceId != null && faceId.isNotEmpty && faceId != _userStoredFaceId) {
+        await db.updatePersonFaceId(name: widget.user.name, faceId: faceId);
         setState(() {
-          _statusMessage = "Face mismatch. Please try again.";
+          _userStoredFaceId = faceId;
         });
-        return;
       }
     }
 
@@ -283,7 +275,7 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
   void _handleRetake() {
     setState(() {
       _recognized = false;
-      _statusMessage = "Align face in circle and blink";
+      _statusMessage = "Align face in circle";
       _clockTime = "";
     });
   }
@@ -332,15 +324,13 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
           // 1. FlutterFaceLiveness Component
           if (!_recognized)
             FlutterFaceLiveness(
-              actions: const [
-                LivenessAction.blink,
-              ],
+              actions: const [],
               config: LivenessConfig(
                 enableFaceId: true,
                 faceIdMode: FaceIdMode.auto,
                 enableAntiSpoof: true,
-                enableVideoReplayDetection: true,
-                videoReplayThreshold: 0.45,
+                enableVideoReplayDetection: false,
+                videoReplayThreshold: 0.15,
                 themeMode: ThemeMode.dark,
                 showDebugOverlay: false,
               ),

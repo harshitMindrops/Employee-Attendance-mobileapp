@@ -9,25 +9,21 @@ import '../model/employee_model.dart';
 import 'db_service.dart';
 
 class AuthService {
-  String get baseUrl => EnvConfig.baseUrl.endsWith('/') 
-      ? EnvConfig.baseUrl 
-      : '${EnvConfig.baseUrl}/';
   final DbService _dbService = DbService();
 
   /// Send OTP to phone number
   Future<String> sendPhoneNumber(String phone) async {
-    final url = Uri.parse('$baseUrl/api/v1/send-otp');
+    final url = Uri.parse(EnvConfig.buildApiUrl('send-otp'));
     final response = await http.post(
       url,
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'phone': phone}),
     );
 
+    debugPrint("Send phone number: ${response.statusCode}-${response.body}");
+
     if (response.statusCode != 200) {
-      debugPrint("Send phone number: ${response.statusCode}-${response.body}");
       throw Exception(response.body);
-    } else {
-      debugPrint("Send phone number: ${response.statusCode}-${response.body}");
     }
 
     final data = jsonDecode(response.body);
