@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:lottie/lottie.dart';
@@ -77,7 +78,6 @@ class _bottomNavBarState extends State<bottomNavBar>
       await _trackingService.reconcileTrackingState(context: context);
       await _checkAndResumeTracking();
     });
-
   }
 
   @override
@@ -180,8 +180,6 @@ class _bottomNavBarState extends State<bottomNavBar>
       }
     }
   }
-
-
 
   Future<void> _loadPermissions() async {
     final prefs = await SharedPreferences.getInstance();
@@ -584,11 +582,7 @@ class _bottomNavBarState extends State<bottomNavBar>
           iconTheme: IconThemeData(color: primaryColor),
         ),
         drawer: _buildDrawer(),
-        body: Column(
-          children: [
-            Expanded(child: _pages[_selectedIndex]),
-          ],
-        ),
+        body: Column(children: [Expanded(child: _pages[_selectedIndex])]),
         bottomNavigationBar: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Container(
@@ -633,6 +627,53 @@ class _bottomNavBarState extends State<bottomNavBar>
       default:
         return 'Employee Attendance';
     }
+  }
+
+  // Drawer avatar: prefer the locally-captured face scan (faceJpg), then
+  // fall back to the server-provided profile photo URL, then a placeholder.
+  //
+  // Previously this only ever checked faceJpg — but the legacy pipeline that
+  // used to populate faceJpg was removed when the app switched to the
+  // persistent face_id system, so faceJpg stayed null for every existing
+  // user and the drawer avatar never rendered. faceJpg does get populated
+  // now on first face enrollment (see face_recognition_ClockIn/ClockOut),
+  // but existing users won't have it until then — hence the photo fallback.
+  Widget _avatarImage(double size) {
+    final faceJpg = _user?.faceJpg;
+    if (faceJpg != null) {
+      return ClipOval(
+        child: Image.memory(
+          faceJpg,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder:
+              (context, error, stackTrace) =>
+                  Icon(Icons.person, size: size / 2, color: Colors.grey),
+        ),
+      );
+    }
+    final photoUrl = _user?.photo;
+    if (photoUrl != null && photoUrl.isNotEmpty) {
+      return ClipOval(
+        child: CachedNetworkImage(
+          imageUrl: photoUrl,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          placeholder:
+              (context, url) => SizedBox(
+                width: size / 3,
+                height: size / 3,
+                child: const CircularProgressIndicator(strokeWidth: 2),
+              ),
+          errorWidget:
+              (context, url, error) =>
+                  Icon(Icons.person, size: size / 2, color: Colors.grey),
+        ),
+      );
+    }
+    return Icon(Icons.person, size: size / 2, color: secondaryColor);
   }
 
   Widget _buildDrawer() {
@@ -693,28 +734,7 @@ class _bottomNavBarState extends State<bottomNavBar>
                   leading: CircleAvatar(
                     radius: 30,
                     backgroundColor: Colors.white,
-                    child:
-                        _user != null && _user!.faceJpg != null
-                            ? ClipOval(
-                              child: Image.memory(
-                                _user!.faceJpg!,
-                                width: 72,
-                                height: 72,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) {
-                                  return const Icon(
-                                    Icons.person,
-                                    size: 36,
-                                    color: Colors.grey,
-                                  );
-                                },
-                              ),
-                            )
-                            : Icon(
-                              Icons.person,
-                              size: 36,
-                              color: secondaryColor,
-                            ),
+                    child: _avatarImage(72),
                   ),
                   title: Text(
                     _userName ?? 'Loading...',
@@ -791,24 +811,7 @@ class _bottomNavBarState extends State<bottomNavBar>
           CircleAvatar(
             radius: 36,
             backgroundColor: Colors.white,
-            child:
-                _user != null && _user!.faceJpg != null
-                    ? ClipOval(
-                      child: Image.memory(
-                        _user!.faceJpg!,
-                        width: 72,
-                        height: 72,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) {
-                          return const Icon(
-                            Icons.person,
-                            size: 36,
-                            color: Colors.grey,
-                          );
-                        },
-                      ),
-                    )
-                    : Icon(Icons.person, size: 36, color: secondaryColor),
+            child: _avatarImage(72),
           ),
           const SizedBox(width: 16),
           Expanded(

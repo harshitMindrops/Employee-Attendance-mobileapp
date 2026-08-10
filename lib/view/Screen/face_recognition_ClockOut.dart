@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:attendance_app/config/env_config.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
@@ -26,6 +27,12 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
   bool _isSubmitting = false;
   String? _userStoredFaceId;
 
+  bool _loadingFaceId = true;
+  Uint8List? _storedFaceJpg;
+  Uint8List? _capturedImageJpeg;
+  double? _matchScore;
+  bool? _isNewFaceRegistration;
+
   @override
   void initState() {
     super.initState();
@@ -36,13 +43,20 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
     final db = DbService();
     await db.init();
     final person = await db.getPersonById(widget.user.id ?? '');
+    String? faceId;
+    Uint8List? faceJpg;
     if (person != null && person.faceId != null && person.faceId!.isNotEmpty) {
-      setState(() {
-        _userStoredFaceId = person.faceId;
-      });
+      faceId = person.faceId;
+      faceJpg = person.faceJpg;
     } else if (widget.user.faceId != null && widget.user.faceId!.isNotEmpty) {
+      faceId = widget.user.faceId;
+      faceJpg = widget.user.faceJpg;
+    }
+    if (mounted) {
       setState(() {
-        _userStoredFaceId = widget.user.faceId;
+        _userStoredFaceId = faceId;
+        _storedFaceJpg = faceJpg;
+        _loadingFaceId = false;
       });
     }
   }
@@ -60,8 +74,16 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
       // First-time face enrollment for this employee — no baseline yet, so accept it.
       if (faceId != null && faceId.isNotEmpty) {
         await db.updatePersonFaceId(name: widget.user.name, faceId: faceId);
+        if (result.capturedImageJpeg != null) {
+          await db.updateUserFaceData(
+            name: widget.user.name,
+            faceJpg: result.capturedImageJpeg!,
+            templates: Uint8List(0),
+          );
+        }
         setState(() {
           _userStoredFaceId = faceId;
+          _storedFaceJpg = result.capturedImageJpeg ?? _storedFaceJpg;
         });
       } else {
         _handleLivenessFailed("Could not register your face. Please try again.");
@@ -85,6 +107,9 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
       setState(() {
         _recognized = true;
         _clockTime = "Clocked Out: ${clockOutTime.substring(11, 19)}";
+        _capturedImageJpeg = result.capturedImageJpeg;
+        _matchScore = result.faceMatchScore;
+        _isNewFaceRegistration = result.isFaceIdNew;
       });
     }
   }
@@ -230,6 +255,9 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
     setState(() {
       _recognized = false;
       _clockTime = "";
+      _capturedImageJpeg = null;
+      _matchScore = null;
+      _isNewFaceRegistration = null;
     });
   }
 
@@ -254,6 +282,65 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
     }
   }
 
+  Widget _buildMatchComparison() {
+    final scanned = _capturedImageJpeg;
+    final stored  = _storedFaceJpg;
+    if (scanned == null && stored == null) return const SizedBox.shrink();
+
+    Widget photoTile(String label, Widget child) => Column(
+          children: [
+            Container(
+              width: 100,
+              height: 100,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey[700]!),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: child,
+            ),
+            const SizedBox(height: 6),
+            Text(label,
+                style: TextStyle(fontSize: 12, color: Colors.grey[400])),
+          ],
+        );
+
+    Widget photoOrPlaceholder(Uint8List? bytes) => bytes != null
+        ? Image.memory(bytes, fit: BoxFit.cover)
+        : Container(
+            color: Colors.grey[850],
+            child: const Icon(Icons.person, color: Colors.grey, size: 40),
+          );
+
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            photoTile('Scanned now', photoOrPlaceholder(scanned)),
+            const SizedBox(width: 24),
+            photoTile('On record', photoOrPlaceholder(stored)),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (_isNewFaceRegistration == true)
+          const Text(
+            'New face registered',
+            style: TextStyle(color: Colors.amber, fontSize: 14),
+          )
+        else if (_matchScore != null)
+          Text(
+            '${(_matchScore! * 100).toStringAsFixed(1)}% matched',
+            style: const TextStyle(
+              color: Colors.greenAccent,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -275,13 +362,19 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
       body: Stack(
         children: [
           // 1. FlutterFaceLiveness Component
-          if (!_recognized)
+          if (!_recognized && _loadingFaceId)
+            const Center(
+              child: CircularProgressIndicator(color: Colors.white),
+            ),
+          if (!_recognized && !_loadingFaceId)
             FlutterFaceLiveness(
               actions: const [LivenessAction.blink],
               config: LivenessConfig(
                 enableFaceId: true,
-                faceIdMode: FaceIdMode.auto,
-                faceIdSimilarityThreshold: 0.82,
+                faceIdMode: (_userStoredFaceId != null && _userStoredFaceId!.isNotEmpty)
+                    ? FaceIdMode.verificationOnly
+                    : FaceIdMode.registrationOnly,
+                faceIdSimilarityThreshold: 0.78,
                 enableAntiSpoof: true,
                 enableVideoReplayDetection: false,
                 videoReplayThreshold: 0.15,
@@ -339,7 +432,9 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
                           color: Colors.grey[400],
                         ),
                       ),
-                      const SizedBox(height: 50),
+                      const SizedBox(height: 30),
+                      _buildMatchComparison(),
+                      const SizedBox(height: 30),
 
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart';
 import 'liveness_action.dart';
 
@@ -21,6 +23,7 @@ class LivenessResult {
     this.isFaceIdNew,
     this.faceAlreadyRegistered,
     this.faceMatchScore,
+    this.capturedImageJpeg,
   });
 
   /// Convenience constructor for a successful result.
@@ -109,6 +112,13 @@ class LivenessResult {
   /// Non-null when [enableFaceId] is true.
   final double? faceMatchScore;
 
+  /// JPEG bytes of the face crop captured during this session — the same
+  /// frame used to compute the identity embedding. Non-null only when
+  /// [LivenessConfig.enableFaceId] is true and at least one usable frontal
+  /// frame was captured. Intended for "here's what we scanned" confirmation
+  /// UI, shown next to the user's stored reference photo.
+  final Uint8List? capturedImageJpeg;
+
   // ── Copy helpers ─────────────────────────────────────────────────────────
 
   LivenessResult withTfliteResult(double score, {required bool deepfakeDetected}) =>
@@ -132,6 +142,9 @@ class LivenessResult {
     faceMatchScore: matchScore,
   );
 
+  LivenessResult withCapturedImage(Uint8List jpeg) =>
+      _copy(capturedImageJpeg: jpeg);
+
   LivenessResult _copy({
     double? tfliteScore,
     bool? deepfakeDetected,
@@ -141,6 +154,7 @@ class LivenessResult {
     bool? isFaceIdNew,
     bool? faceAlreadyRegistered,
     double? faceMatchScore,
+    Uint8List? capturedImageJpeg,
   }) =>
       LivenessResult(
         isSuccess: isSuccess,
@@ -159,6 +173,7 @@ class LivenessResult {
         isFaceIdNew: isFaceIdNew ?? this.isFaceIdNew,
         faceAlreadyRegistered: faceAlreadyRegistered ?? this.faceAlreadyRegistered,
         faceMatchScore: faceMatchScore ?? this.faceMatchScore,
+        capturedImageJpeg: capturedImageJpeg ?? this.capturedImageJpeg,
       );
 
   @override

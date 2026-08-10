@@ -20,6 +20,7 @@ import 'ml/tflite_model_downloader.dart';
 import 'ml/video_replay_model_downloader.dart';
 import 'liveness/liveness_engine.dart';
 import 'identity/face_identity_service.dart';
+import 'identity/face_capture.dart';
 import 'analysis/replay_analyzer.dart';
 import 'analysis/screen_artifact_detector.dart';
 import 'analysis/optical_flow_analyzer.dart';
@@ -661,6 +662,27 @@ class LivenessController extends ChangeNotifier {
     // Average embeddings from multiple frontal frames for a stable identity.
     if (result.isSuccess && _faceIdentity != null) {
       debugPrint('[FaceId] frontalFrames=${_frontalFrames.length} precomputedEmbeddings=${_precomputedEmbeddings.length}');
+
+      // Snapshot of the frame used for identity — purely for confirmation UI
+      // ("here's what we scanned"), never fed back into matching/inference.
+      final captureFrame = _frontalFrames.isNotEmpty
+          ? _frontalFrames.first
+          : (() {
+              final raw  = _bestFrontalFrame ?? _lastRawFrame;
+              final face = _bestFrontalFace  ?? _currentFace;
+              if (raw != null && face != null) return (raw: raw, face: face);
+              return null;
+            })();
+      if (captureFrame != null) {
+        final jpeg = FaceCapture.captureJpeg(
+          imageBytes:        captureFrame.raw.imageBytes,
+          imageWidth:        captureFrame.raw.imageWidth,
+          imageHeight:       captureFrame.raw.imageHeight,
+          bbox:              captureFrame.face.boundingBox,
+          sensorOrientation: captureFrame.raw.sensorOrientation,
+        );
+        if (jpeg != null) finalResult = finalResult.withCapturedImage(jpeg);
+      }
 
       final embeddings = _precomputedEmbeddings.isNotEmpty
           ? List<List<double>>.from(_precomputedEmbeddings)

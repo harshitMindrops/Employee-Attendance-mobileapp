@@ -64,9 +64,24 @@ class _FlutterFaceLivenessState extends State<FlutterFaceLiveness>
       actions:   widget.actions,
       config:    widget.config,
       onSuccess: widget.onSuccess,
-      onFailed:  widget.onFailed,
+      onFailed:  _handleFailed,
     );
     _controller.initialize();
+  }
+
+  // A failed session (spoof, timeout, face-not-matched, etc.) used to leave
+  // the engine permanently marked complete — the camera kept previewing but
+  // no frame was ever processed again, so the screen looked "stuck" until
+  // the parent navigated away. Auto-resetting here turns the whole thing
+  // into a continuous live loop: show the failure reason, then quietly
+  // start a fresh session so the user can just try again immediately.
+  void _handleFailed(String reason) {
+    widget.onFailed(reason);
+    if (!mounted) return;
+    Future.delayed(const Duration(milliseconds: 1000), () {
+      if (!mounted) return;
+      _controller.reset();
+    });
   }
 
   @override
