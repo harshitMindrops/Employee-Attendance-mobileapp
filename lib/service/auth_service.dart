@@ -188,14 +188,24 @@ class AuthService {
               String? photoUrl = user['photo']?.toString();
               if (photoUrl != null && photoUrl.isNotEmpty) {
                 // Update or insert user with photo in SQLite
+                //
+                // IMPORTANT: `updatePerson` replaces the ENTIRE row (see
+                // DbService.updatePerson — ConflictAlgorithm.replace). This
+                // block only has a photo URL to add, so it must carry over
+                // the employee's already-enrolled face data (faceJpg,
+                // templates, faceId, employeeId) from `existingPerson`
+                // rather than hardcoding null — otherwise a routine
+                // permission/photo refresh silently wipes their registered
+                // face and they get treated as never-enrolled on the next
+                // clock-in/out.
                 final person = EmployeeModel(
                   name:
                       user['name']?.toString() ??
                       prefs.getString('user_name') ??
                       'Unknown',
-                  faceJpg: null,
-                  templates: null,
-                  employeeId: null,
+                  faceJpg: existingPerson?.faceJpg,
+                  templates: existingPerson?.templates,
+                  employeeId: existingPerson?.employeeId,
                   id: userId,
                   phone:
                       user['phone']?.toString() ??
@@ -203,6 +213,7 @@ class AuthService {
                       '',
                   photo: photoUrl,
                   shiftTime: user['shift_time']?.toString(),
+                  faceId: existingPerson?.faceId,
                 );
 
                 if (existingPerson == null) {

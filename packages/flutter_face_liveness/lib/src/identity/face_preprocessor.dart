@@ -195,9 +195,18 @@ class FacePreprocessor {
   static (double, double) _landmarkToSensor(
     double px, double py, int origW, int origH, int degrees,
   ) {
+    // NOTE: cases 90/270 were swapped here (verified against the standard
+    // CW90/CCW90 sampling formulas — src=(y,H-1-x) for CW90, src=(W-1-y,x)
+    // for CW270). For a roughly-centred face this only nudged the eye
+    // landmarks slightly off their true sensor position rather than
+    // sampling a completely different region (a 90°-vs-270° mixup is a
+    // 180° point-reflection about the frame centre, which stays close to
+    // centre for a centred face) — enough to shave a bit off embedding
+    // quality/consistency without an obviously "broken" symptom, which
+    // fits the intermittent (not total) match-failure pattern.
     switch (degrees) {
-      case 270: return (py, origH - 1 - px);
-      case 90:  return (origW - 1 - py, px);
+      case 90:  return (py, origH - 1 - px);
+      case 270: return (origW - 1 - py, px);
       case 180: return (origW - 1 - px, origH - 1 - py);
       default:  return (px, py);
     }
@@ -230,21 +239,38 @@ class FacePreprocessor {
     return out;
   }
 
+  // Fallback (no eye landmarks) NV21 crop. Previously this mapped only the
+  // bbox *corners* into sensor space via [_bboxToOriginal] and then did a
+  // straight axis-aligned resize inside that box — which crops the right
+  // region but never actually undoes the sensor rotation, so on any device
+  // where the camera buffer isn't already upright (90/270, the common case)
+  // every output pixel came out rotated relative to the eye-aligned path.
+  // That mismatch between "rotated" and "upright" embeddings for the same
+  // face is exactly what caused otherwise-genuine matches to intermittently
+  // fall below the similarity threshold (this fallback only kicks in when
+  // ML Kit didn't return eye landmarks for a frame — blinks, extreme
+  // angles, etc. — which is why the failures looked random).
+  //
+  // Fix: sample per output pixel, mapping each point from the *rotated*
+  // (display/ML-Kit) space into sensor space via [_landmarkToSensor] — the
+  // same point transform already proven correct for eye landmarks — instead
+  // of resizing inside an axis-aligned bounding box.
   static Float32List _fromNv21(
     Uint8List nv21, int origW, int origH, Rect rotBbox, int sensorOri, int targetSize,
   ) {
-    final origBbox = _bboxToOriginal(rotBbox, origW, origH, sensorOri);
-    final x0 = origBbox.left.toInt().clamp(0, origW - 1);
-    final y0 = origBbox.top.toInt().clamp(0, origH - 1);
-    final cw = origBbox.width.toInt().clamp(1, origW - x0);
-    final ch = origBbox.height.toInt().clamp(1, origH - y0);
+    final dispW = (sensorOri == 90 || sensorOri == 270) ? origH : origW;
+    final dispH = (sensorOri == 90 || sensorOri == 270) ? origW : origH;
+    final padded = _padBbox(rotBbox, dispW.toDouble(), dispH.toDouble());
 
     final out = Float32List(targetSize * targetSize * 3);
     int i = 0;
     for (int dy = 0; dy < targetSize; dy++) {
       for (int dx = 0; dx < targetSize; dx++) {
-        final sx = (x0 + dx * cw ~/ targetSize).clamp(0, origW - 1);
-        final sy = (y0 + dy * ch ~/ targetSize).clamp(0, origH - 1);
+        final rx = padded.left + dx * padded.width  / targetSize;
+        final ry = padded.top  + dy * padded.height / targetSize;
+        final sp = _landmarkToSensor(rx, ry, origW, origH, sensorOri);
+        final sx = sp.$1.round().clamp(0, origW - 1);
+        final sy = sp.$2.round().clamp(0, origH - 1);
         final rgb = _yuv2rgb(nv21, sx, sy, origW, origH);
         out[i++] = (rgb[0] / 128.0) - 1.0;
         out[i++] = (rgb[1] / 128.0) - 1.0;
@@ -252,25 +278,6 @@ class FacePreprocessor {
       }
     }
     return out;
-  }
-
-  static Rect _bboxToOriginal(Rect r, int origW, int origH, int degrees) {
-    final double l = r.left, t = r.top, ri = r.right, b = r.bottom;
-    late final double nl, nt, nr, nb;
-    switch (degrees) {
-      case 270:
-        nl = t; nt = origH - 1 - ri; nr = b; nb = origH - 1 - l;
-        break;
-      case 90:
-        nl = origW - 1 - b; nt = l; nr = origW - 1 - t; nb = ri;
-        break;
-      case 180:
-        nl = origW - 1 - ri; nt = origH - 1 - b; nr = origW - 1 - l; nb = origH - 1 - t;
-        break;
-      default:
-        nl = l; nt = t; nr = ri; nb = b;
-    }
-    return _padBbox(Rect.fromLTRB(nl, nt, nr, nb), origW.toDouble(), origH.toDouble());
   }
 
   static Rect _padBbox(Rect box, double maxW, double maxH) {

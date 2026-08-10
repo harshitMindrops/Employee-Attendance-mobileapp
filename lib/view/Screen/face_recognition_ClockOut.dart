@@ -52,12 +52,34 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
       faceId = widget.user.faceId;
       faceJpg = widget.user.faceJpg;
     }
+
+    // No faceId in either source, but there IS a non-empty `templates` blob —
+    // that's the fingerprint of the old native facesdk_plugin pipeline
+    // (raw template bytes, byte-compared, no faceId/gallery concept at all).
+    // The old and new formats are not interchangeable, so instead of
+    // silently falling through into a fresh registration below with no
+    // explanation, tell the employee why they're being asked to scan again.
+    final legacyTemplates = person?.templates ?? widget.user.templates;
+    final isLegacyFaceData = (faceId == null || faceId.isEmpty) &&
+        legacyTemplates != null &&
+        legacyTemplates.isNotEmpty;
+
     if (mounted) {
       setState(() {
         _userStoredFaceId = faceId;
         _storedFaceJpg = faceJpg;
         _loadingFaceId = false;
       });
+      if (isLegacyFaceData) {
+        Fluttertoast.showToast(
+          msg: "Your face data is from an older app version and needs to "
+              "be re-scanned. Please register your face again.",
+          toastLength: Toast.LENGTH_LONG,
+          gravity: ToastGravity.BOTTOM,
+          backgroundColor: Colors.blueGrey,
+          textColor: Colors.white,
+        );
+      }
     }
   }
 

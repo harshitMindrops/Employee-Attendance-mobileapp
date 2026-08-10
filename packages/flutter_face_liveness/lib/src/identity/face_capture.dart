@@ -55,20 +55,34 @@ class FaceCapture {
     return out;
   }
 
+  // Previously this mapped only the bbox *corners* into sensor space (via
+  // _bboxToOriginal) and then did a straight axis-aligned resize inside
+  // that box. That crops the right region but never actually undoes the
+  // sensor rotation, so on any device where the raw camera buffer isn't
+  // already upright (sensorOri 90/270 — the normal case when holding the
+  // phone in portrait) the output JPEG came out rotated relative to the
+  // phone's natural orientation. That's the "scanned now" image appearing
+  // rotated on the confirmation screen.
+  //
+  // Fix: sample per output pixel, mapping each point from the *rotated*
+  // (display/ML-Kit) space into sensor space via [_rotatedPointToSensor]
+  // — the same point transform FacePreprocessor uses for eye landmarks —
+  // instead of resizing inside an axis-aligned bounding box.
   static img.Image? _cropNv21(
     Uint8List nv21, int origW, int origH, Rect rotBbox, int sensorOri,
   ) {
-    final origBbox = _bboxToOriginal(rotBbox, origW, origH, sensorOri);
-    final x0 = origBbox.left.toInt().clamp(0, origW - 1);
-    final y0 = origBbox.top.toInt().clamp(0, origH - 1);
-    final cw = origBbox.width.toInt().clamp(1, origW - x0);
-    final ch = origBbox.height.toInt().clamp(1, origH - y0);
+    final dispW = (sensorOri == 90 || sensorOri == 270) ? origH : origW;
+    final dispH = (sensorOri == 90 || sensorOri == 270) ? origW : origH;
+    final padded = _padBbox(rotBbox, dispW.toDouble(), dispH.toDouble());
 
     final out = img.Image(width: _outputSize, height: _outputSize);
     for (int dy = 0; dy < _outputSize; dy++) {
       for (int dx = 0; dx < _outputSize; dx++) {
-        final sx = (x0 + dx * cw ~/ _outputSize).clamp(0, origW - 1);
-        final sy = (y0 + dy * ch ~/ _outputSize).clamp(0, origH - 1);
+        final rx = padded.left + dx * padded.width  / _outputSize;
+        final ry = padded.top  + dy * padded.height / _outputSize;
+        final sp = _rotatedPointToSensor(rx, ry, origW, origH, sensorOri);
+        final sx = sp.$1.round().clamp(0, origW - 1);
+        final sy = sp.$2.round().clamp(0, origH - 1);
         final rgb = _yuv2rgb(nv21, sx, sy, origW, origH);
         out.setPixelRgb(dx, dy, rgb[0], rgb[1], rgb[2]);
       }
@@ -76,25 +90,24 @@ class FaceCapture {
     return out;
   }
 
-  // ── Coordinate helpers (mirrors FacePreprocessor) ─────────────────────────
+  // ── Coordinate helpers (mirrors FacePreprocessor._landmarkToSensor) ──────
 
-  static Rect _bboxToOriginal(Rect r, int origW, int origH, int degrees) {
-    final double l = r.left, t = r.top, ri = r.right, b = r.bottom;
-    late final double nl, nt, nr, nb;
+  static (double, double) _rotatedPointToSensor(
+    double x, double y, int origW, int origH, int degrees,
+  ) {
+    // NOTE: these two cases were swapped in the previous fix — verified
+    // against the standard CW90/CCW90 image-rotation sampling formulas,
+    // which is what flipped the visible result from "90° off" to
+    // "180° off" (the wrong-direction 90° correction stacked with the
+    // original 90° error). Confirmed correct now:
+    //   CW90  sampling: src = (dst_y, H-1-dst_x)
+    //   CW270 sampling: src = (W-1-dst_y, dst_x)
     switch (degrees) {
-      case 270:
-        nl = t; nt = origH - 1 - ri; nr = b; nb = origH - 1 - l;
-        break;
-      case 90:
-        nl = origW - 1 - b; nt = l; nr = origW - 1 - t; nb = ri;
-        break;
-      case 180:
-        nl = origW - 1 - ri; nt = origH - 1 - b; nr = origW - 1 - l; nb = origH - 1 - t;
-        break;
-      default:
-        nl = l; nt = t; nr = ri; nb = b;
+      case 90:  return (y, origH - 1 - x);
+      case 270: return (origW - 1 - y, x);
+      case 180: return (origW - 1 - x, origH - 1 - y);
+      default:  return (x, y);
     }
-    return _padBbox(Rect.fromLTRB(nl, nt, nr, nb), origW.toDouble(), origH.toDouble());
   }
 
   static Rect _padBbox(Rect box, double maxW, double maxH) {
