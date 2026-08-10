@@ -27,7 +27,8 @@ class FaceCapture {
     try {
       final image = Platform.isIOS
           ? _cropBgra(imageBytes, imageWidth, imageHeight, bbox)
-          : _cropNv21(imageBytes, imageWidth, imageHeight, bbox, sensorOrientation);
+          : _cropNv21(
+              imageBytes, imageWidth, imageHeight, bbox, sensorOrientation);
       if (image == null) return null;
       return Uint8List.fromList(img.encodeJpg(image, quality: _jpegQuality));
     } catch (e) {
@@ -37,7 +38,7 @@ class FaceCapture {
   }
 
   static img.Image? _cropBgra(Uint8List bytes, int w, int h, Rect bbox) {
-    final r  = _padBbox(bbox, w.toDouble(), h.toDouble());
+    final r = _padBbox(bbox, w.toDouble(), h.toDouble());
     final x0 = r.left.toInt().clamp(0, w - 1);
     final y0 = r.top.toInt().clamp(0, h - 1);
     final cw = r.width.toInt().clamp(1, w - x0);
@@ -48,7 +49,7 @@ class FaceCapture {
       for (int dx = 0; dx < _outputSize; dx++) {
         final sx = (x0 + dx * cw ~/ _outputSize).clamp(0, w - 1);
         final sy = (y0 + dy * ch ~/ _outputSize).clamp(0, h - 1);
-        final p  = (sy * w + sx) * 4;
+        final p = (sy * w + sx) * 4;
         out.setPixelRgb(dx, dy, bytes[p + 2], bytes[p + 1], bytes[p]);
       }
     }
@@ -69,7 +70,11 @@ class FaceCapture {
   // — the same point transform FacePreprocessor uses for eye landmarks —
   // instead of resizing inside an axis-aligned bounding box.
   static img.Image? _cropNv21(
-    Uint8List nv21, int origW, int origH, Rect rotBbox, int sensorOri,
+    Uint8List nv21,
+    int origW,
+    int origH,
+    Rect rotBbox,
+    int sensorOri,
   ) {
     final dispW = (sensorOri == 90 || sensorOri == 270) ? origH : origW;
     final dispH = (sensorOri == 90 || sensorOri == 270) ? origW : origH;
@@ -78,8 +83,8 @@ class FaceCapture {
     final out = img.Image(width: _outputSize, height: _outputSize);
     for (int dy = 0; dy < _outputSize; dy++) {
       for (int dx = 0; dx < _outputSize; dx++) {
-        final rx = padded.left + dx * padded.width  / _outputSize;
-        final ry = padded.top  + dy * padded.height / _outputSize;
+        final rx = padded.left + dx * padded.width / _outputSize;
+        final ry = padded.top + dy * padded.height / _outputSize;
         final sp = _rotatedPointToSensor(rx, ry, origW, origH, sensorOri);
         final sx = sp.$1.round().clamp(0, origW - 1);
         final sy = sp.$2.round().clamp(0, origH - 1);
@@ -93,7 +98,11 @@ class FaceCapture {
   // ── Coordinate helpers (mirrors FacePreprocessor._landmarkToSensor) ──────
 
   static (double, double) _rotatedPointToSensor(
-    double x, double y, int origW, int origH, int degrees,
+    double x,
+    double y,
+    int origW,
+    int origH,
+    int degrees,
   ) {
     // NOTE: these two cases were swapped in the previous fix — verified
     // against the standard CW90/CCW90 image-rotation sampling formulas,
@@ -103,33 +112,39 @@ class FaceCapture {
     //   CW90  sampling: src = (dst_y, H-1-dst_x)
     //   CW270 sampling: src = (W-1-dst_y, dst_x)
     switch (degrees) {
-      case 90:  return (y, origH - 1 - x);
-      case 270: return (origW - 1 - y, x);
-      case 180: return (origW - 1 - x, origH - 1 - y);
-      default:  return (x, y);
+      case 90:
+        return (y, origH - 1 - x);
+      case 270:
+        return (origW - 1 - y, x);
+      case 180:
+        return (origW - 1 - x, origH - 1 - y);
+      default:
+        return (x, y);
     }
   }
 
   static Rect _padBbox(Rect box, double maxW, double maxH) {
-    final px = box.width  * 0.20;
+    final px = box.width * 0.20;
     final py = box.height * 0.20;
     return Rect.fromLTRB(
-      math.max(0, box.left   - px),
-      math.max(0, box.top    - py),
-      math.min(maxW, box.right  + px),
+      math.max(0, box.left - px),
+      math.max(0, box.top - py),
+      math.min(maxW, box.right + px),
       math.min(maxH, box.bottom + py),
     );
   }
 
   static List<int> _yuv2rgb(Uint8List nv21, int x, int y, int w, int h) {
-    final yVal   = nv21[y * w + x] & 0xFF;
+    final yVal = nv21[y * w + x] & 0xFF;
     final uvBase = w * h + (y >> 1) * w + (x & ~1);
-    final vVal   = nv21[uvBase    ] & 0xFF;
-    final uVal   = nv21[uvBase + 1] & 0xFF;
+    final vVal = nv21[uvBase] & 0xFF;
+    final uVal = nv21[uvBase + 1] & 0xFF;
 
-    final r = (yVal + 1.402   * (vVal - 128)).round().clamp(0, 255);
-    final g = (yVal - 0.34414 * (uVal - 128) - 0.71414 * (vVal - 128)).round().clamp(0, 255);
-    final b = (yVal + 1.772   * (uVal - 128)).round().clamp(0, 255);
+    final r = (yVal + 1.402 * (vVal - 128)).round().clamp(0, 255);
+    final g = (yVal - 0.34414 * (uVal - 128) - 0.71414 * (vVal - 128))
+        .round()
+        .clamp(0, 255);
+    final b = (yVal + 1.772 * (uVal - 128)).round().clamp(0, 255);
     return [r, g, b];
   }
 }
