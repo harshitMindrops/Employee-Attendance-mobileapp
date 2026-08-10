@@ -393,10 +393,9 @@ packages:
   flutter_face_liveness:
     dependency: "direct main"
     description:
-      name: flutter_face_liveness
-      sha256: d7b630929d26b8b79b57b4e378f25a610938da7698ec90a410a9be84175b3cb4
-      url: "https://pub.dev"
-    source: hosted
+      path: "packages/flutter_face_liveness"
+      relative: true
+    source: path
     version: "3.2.0"
   flutter_image_compress:
     dependency: "direct main"

@@ -22,7 +22,6 @@ class FaceRecognitionClockOut extends StatefulWidget {
 
 class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
   bool _recognized = false;
-  String _statusMessage = "Align face in circle";
   String _clockTime = "";
   bool _isSubmitting = false;
   String? _userStoredFaceId;
@@ -80,7 +79,6 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
     if (mounted) {
       setState(() {
         _recognized = true;
-        _statusMessage = "Verified ${widget.user.name}!";
         _clockTime = "Clocked Out: ${clockOutTime.substring(11, 19)}";
       });
     }
@@ -89,9 +87,6 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
   void _handleLivenessFailed(String reason) {
     print('Liveness failed: $reason');
     if (mounted) {
-      setState(() {
-        _statusMessage = "Verification failed: $reason";
-      });
       Fluttertoast.showToast(
         msg: reason,
         toastLength: Toast.LENGTH_SHORT,
@@ -229,7 +224,6 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
   void _handleRetake() {
     setState(() {
       _recognized = false;
-      _statusMessage = "Align face in circle";
       _clockTime = "";
     });
   }
@@ -278,7 +272,7 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
           // 1. FlutterFaceLiveness Component
           if (!_recognized)
             FlutterFaceLiveness(
-              actions: const [],
+              actions: const [LivenessAction.blink],
               config: LivenessConfig(
                 enableFaceId: true,
                 faceIdMode: FaceIdMode.auto,
