@@ -70,13 +70,12 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
         _storedFaceJpg = faceJpg;
         _loadingFaceId = false;
       });
-      if (isLegacyFaceData) {
+      if (faceId == null || faceId.isEmpty) {
         Fluttertoast.showToast(
-          msg: "Your face data is from an older app version and needs to "
-              "be re-scanned. Please register your face again.",
+          msg: "Face not registered. Please contact HR to register your face.",
           toastLength: Toast.LENGTH_LONG,
           gravity: ToastGravity.BOTTOM,
-          backgroundColor: Colors.blueGrey,
+          backgroundColor: Colors.orange,
           textColor: Colors.white,
         );
       }
@@ -89,32 +88,12 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
     final faceId = result.faceId;
     print('FlutterFaceLiveness success! Session: ${result.sessionId}, FaceId: $faceId, matchScore: ${result.faceMatchScore}');
 
-    final db = DbService();
-    await db.init();
-
     if (_userStoredFaceId == null || _userStoredFaceId!.isEmpty) {
-      // First-time face enrollment for this employee — no baseline yet, so accept it.
-      if (faceId != null && faceId.isNotEmpty) {
-        await db.updatePersonFaceId(name: widget.user.name, faceId: faceId);
-        if (result.capturedImageJpeg != null) {
-          await db.updateUserFaceData(
-            name: widget.user.name,
-            faceJpg: result.capturedImageJpeg!,
-            templates: Uint8List(0),
-          );
-        }
-        setState(() {
-          _userStoredFaceId = faceId;
-          _storedFaceJpg = result.capturedImageJpeg ?? _storedFaceJpg;
-        });
-      } else {
-        _handleLivenessFailed("Could not register your face. Please try again.");
-        return;
-      }
+      _handleLivenessFailed(
+        "Face not registered. Please contact HR to register your face.",
+      );
+      return;
     } else {
-      // ✅ Actual identity verification: the scanned face MUST match this
-      // employee's previously enrolled faceId. Do NOT overwrite the stored
-      // baseline here — that was the bug letting any face mark attendance.
       if (faceId == null || faceId != _userStoredFaceId) {
         _handleLivenessFailed(
           "Face does not match ${widget.user.name}'s registered face. Attendance not marked.",
@@ -248,6 +227,9 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
         print('API call failed: $e');
       }
     }
+
+    await prefs.setBool('isClockedIn', false);
+    await prefs.remove('attendance_id');
 
     await db.insertOrUpdateAttendance(
       employeeId: fallbackId,
@@ -393,9 +375,7 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
               actions: const [LivenessAction.blink],
               config: LivenessConfig(
                 enableFaceId: true,
-                faceIdMode: (_userStoredFaceId != null && _userStoredFaceId!.isNotEmpty)
-                    ? FaceIdMode.verificationOnly
-                    : FaceIdMode.registrationOnly,
+                faceIdMode: FaceIdMode.verificationOnly,
                 faceIdSimilarityThreshold: 0.78,
                 enableAntiSpoof: true,
                 enableVideoReplayDetection: false,

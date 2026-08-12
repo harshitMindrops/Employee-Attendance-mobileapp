@@ -19,6 +19,7 @@ class ApiService {
     // required String shiftTiming,
     required String role,
     required String siteId,
+    String? faceId,
   }) async {
     try {
       print('Submitting HR Form with:');
@@ -29,6 +30,7 @@ class ApiService {
       print('Rank: $role');
       print('Site Name: $siteId');
       print("Image: $photo");
+      print('Face ID: $faceId');
 
       var request =
           http.MultipartRequest(
@@ -39,16 +41,14 @@ class ApiService {
             ..fields['phone'] = phone
             // ..fields['shift_timing'] = shiftTiming
             ..fields['role'] = role
-            ..fields['site_id'] = siteId
-            // ..fields['permissions[app][0]'] = 'Attendance'
-            // ..fields['permissions[web][1]'] = ''
-            // ..fields['app_access'] = 'true'
-            // ..fields['permissions'] = json.encode({
-            //   'app': ['Attendance'],
-            //   'web': [],
-            // })
-            ..headers['Content-Type'] = 'multipart/form-data'
-            ..headers['Authorization'] = 'Bearer $authToken';
+            ..fields['site_id'] = siteId;
+
+      if (faceId != null && faceId.isNotEmpty) {
+        request.fields['face_id'] = faceId;
+      }
+
+      request.headers['Content-Type'] = 'multipart/form-data';
+      request.headers['Authorization'] = 'Bearer $authToken';
 
       String? mimeType = lookupMimeType(photo.path);
       var fileStream = http.ByteStream(photo.openRead());

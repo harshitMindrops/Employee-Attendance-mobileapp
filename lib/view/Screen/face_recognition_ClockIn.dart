@@ -78,13 +78,12 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
         _storedFaceJpg = faceJpg;
         _loadingFaceId = false;
       });
-      if (isLegacyFaceData) {
+      if (faceId == null || faceId.isEmpty) {
         Fluttertoast.showToast(
-          msg: "Your face data is from an older app version and needs to "
-              "be re-scanned. Please register your face again.",
+          msg: "Face not registered. Please contact HR to register your face.",
           toastLength: Toast.LENGTH_LONG,
           gravity: ToastGravity.BOTTOM,
-          backgroundColor: Colors.blueGrey,
+          backgroundColor: Colors.orange,
           textColor: Colors.white,
         );
       }
@@ -97,38 +96,12 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
     final faceId = result.faceId;
     print('FlutterFaceLiveness success! Session: ${result.sessionId}, FaceId: $faceId, matchScore: ${result.faceMatchScore}');
 
-    final db = DbService();
-    await db.init();
-
     if (_userStoredFaceId == null || _userStoredFaceId!.isEmpty) {
-      // First-time face enrollment for this employee — no baseline yet, so accept it.
-      // Config below runs this branch in FaceIdMode.registrationOnly, which
-      // already blocks the case where this face is a duplicate of someone
-      // else's enrolled face (see build()).
-      if (faceId != null && faceId.isNotEmpty) {
-        await db.updatePersonFaceId(name: widget.user.name, faceId: faceId);
-        if (result.capturedImageJpeg != null) {
-          await db.updateUserFaceData(
-            name: widget.user.name,
-            faceJpg: result.capturedImageJpeg!,
-            templates: Uint8List(0),
-          );
-        }
-        setState(() {
-          _userStoredFaceId = faceId;
-          _storedFaceJpg = result.capturedImageJpeg ?? _storedFaceJpg;
-        });
-      } else {
-        _handleLivenessFailed("Could not register your face. Please try again.");
-        return;
-      }
+      _handleLivenessFailed(
+        "Face not registered. Please contact HR to register your face.",
+      );
+      return;
     } else {
-      // ✅ Actual identity verification: the scanned face MUST match this
-      // employee's previously enrolled faceId. Do NOT overwrite the stored
-      // baseline here — that was the bug letting any face mark attendance.
-      // Config below runs this branch in FaceIdMode.verificationOnly, so a
-      // borderline-but-genuine match no longer gets silently registered as
-      // a brand-new, unrelated face — see build() for details.
       if (faceId == null || faceId != _userStoredFaceId) {
         _handleLivenessFailed(
           "Face does not match ${widget.user.name}'s registered face. Attendance not marked.",
@@ -457,19 +430,7 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
               actions: const [LivenessAction.blink],
               config: LivenessConfig(
                 enableFaceId: true,
-                // Returning employee → verify against their own enrolled
-                // face only; a below-threshold frame now correctly fails
-                // instead of silently registering a brand-new random ID
-                // (that mismatch was the "sometimes matches, sometimes
-                // doesn't" bug). First-time enrollment → registrationOnly,
-                // which still blocks registering a face that's already
-                // someone else's.
-                faceIdMode: (_userStoredFaceId != null && _userStoredFaceId!.isNotEmpty)
-                    ? FaceIdMode.verificationOnly
-                    : FaceIdMode.registrationOnly,
-                // Lowered from 0.82 — 0.82 was rejecting genuine matches
-                // under normal lighting/angle variance. Tune further based
-                // on real-world false-accept/false-reject rates.
+                faceIdMode: FaceIdMode.verificationOnly,
                 faceIdSimilarityThreshold: 0.78,
                 enableAntiSpoof: true,
                 enableVideoReplayDetection: false,

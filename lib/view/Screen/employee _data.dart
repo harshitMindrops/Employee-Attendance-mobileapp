@@ -538,6 +538,8 @@ class _EmployeeDataState extends State<EmployeeData> {
       debugPrint('Request URL: $uri');
 
       request.fields['role'] = employee['role'] ?? '';
+      final generatedFaceId = 'FID-${DateTime.now().millisecondsSinceEpoch}';
+      request.fields['face_id'] = generatedFaceId;
 
       // Add image file
       request.files.add(
@@ -548,7 +550,7 @@ class _EmployeeDataState extends State<EmployeeData> {
         ),
       );
 
-      debugPrint('Sending multipart request...');
+      debugPrint('Sending multipart request with face_id: $generatedFaceId...');
       final response = await request.send();
       final responseBody = await response.stream.bytesToString();
 
@@ -557,15 +559,16 @@ class _EmployeeDataState extends State<EmployeeData> {
 
       if (response.statusCode == 200) {
         final responseData = jsonDecode(responseBody);
-        String? photoUrl = responseData['user']['photo'];
+        String? photoUrl = responseData['user']?['photo'];
+        String faceId = responseData['user']?['face_id'] ?? generatedFaceId;
 
         if (photoUrl != null && mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Image uploaded successfully')),
           );
 
-          // Download the uploaded image and extract face features
-          await _processFaceData(employee, photoUrl);
+          // Save face data to local DB
+          await _processFaceData(employee, photoUrl, faceId, imageFile);
 
           // Refresh data
           _fetchData();
@@ -610,13 +613,14 @@ class _EmployeeDataState extends State<EmployeeData> {
     }
   }
 
-  // Process face data after upload
+  // Process face data after upload and save to SQLite
   Future<void> _processFaceData(
     Map<String, dynamic> employee,
     String photoUrl,
+    String faceId,
+    File imageFile,
   ) async {
     try {
-      // Show processing dialog
       showDialog(
         context: context,
         barrierDismissible: false,
@@ -627,60 +631,47 @@ class _EmployeeDataState extends State<EmployeeData> {
                 children: const [
                   CircularProgressIndicator(),
                   SizedBox(height: 16),
-                  Text('Processing face data...'),
+                  Text('Saving face data...'),
                 ],
               ),
             ),
       );
 
-      // Download the image
-      final imageBytes = await _downloadImage(photoUrl);
-      if (imageBytes == null) {
-        throw Exception('Failed to download uploaded image');
-      }
+      final Uint8List imageBytes = await imageFile.readAsBytes();
 
-      // Extract face features
-      final extractionResult = await _extractFaceFeatures(imageBytes);
-      if (extractionResult != null &&
-          extractionResult['faceJpg'] != null &&
-          extractionResult['templates'] != null) {
-        // Update local database with face data
-        final person = EmployeeModel(
-          name: employee['name']?.toString() ?? 'Unknown',
-          faceJpg: extractionResult['faceJpg'],
-          templates: extractionResult['templates'],
-          employeeId: null,
-          id: employee['id']?.toString(),
-          phone: employee['phone']?.toString(),
-          photo: photoUrl,
-          shiftTime: employee['shift_time']?.toString(),
+      final person = EmployeeModel(
+        name: employee['name']?.toString() ?? 'Unknown',
+        faceJpg: imageBytes,
+        templates: Uint8List(0),
+        employeeId: null,
+        id: employee['id']?.toString(),
+        phone: employee['phone']?.toString(),
+        photo: photoUrl,
+        shiftTime: employee['shift_time']?.toString(),
+        faceId: faceId,
+      );
+
+      await _dbService.updatePerson(person);
+      debugPrint(
+        'Successfully saved face data and faceId ($faceId) for employee: ${employee['name']}',
+      );
+
+      if (mounted) {
+        Navigator.of(context).pop(); // Dismiss processing dialog
+        Fluttertoast.showToast(
+          msg: 'Face registered successfully for employee!',
+          toastLength: Toast.LENGTH_LONG,
+          gravity: ToastGravity.BOTTOM,
+          backgroundColor: Colors.green,
+          textColor: Colors.white,
         );
-
-        await _dbService.updatePerson(person);
-        debugPrint(
-          'Successfully saved face data for employee: ${employee['name']}',
-        );
-
-        if (mounted) {
-          Navigator.of(context).pop(); // Dismiss processing dialog
-          Fluttertoast.showToast(
-            msg:
-                'Face data processed successfully! Employee is ready for clock-in/out.',
-            toastLength: Toast.LENGTH_LONG,
-            gravity: ToastGravity.BOTTOM,
-            backgroundColor: Colors.green,
-            textColor: Colors.white,
-          );
-        }
-      } else {
-        throw Exception('Failed to extract face features');
       }
     } catch (e) {
       debugPrint('Error processing face data: $e');
       if (mounted) {
         Navigator.of(context).pop(); // Dismiss processing dialog
         Fluttertoast.showToast(
-          msg: 'Failed to process face data: $e',
+          msg: 'Failed to save face data: $e',
           toastLength: Toast.LENGTH_LONG,
           gravity: ToastGravity.BOTTOM,
           backgroundColor: Colors.red,

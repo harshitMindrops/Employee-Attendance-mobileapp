@@ -2,7 +2,6 @@
 // import 'package:flutter/material.dart';
 // import 'package:shared_preferences/shared_preferences.dart';
 // import '../model/employee_model.dart';
-// import '../view/Screen/facedetectionview.dart';
 //
 // class EmployeeClockWidget extends StatefulWidget {
 //   final String employeeName;

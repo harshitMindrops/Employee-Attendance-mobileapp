@@ -128,6 +128,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
     final userId = prefs.getString('user_id') ?? '';
 
     try {
+      final faceId = 'FID-${DateTime.now().millisecondsSinceEpoch}';
       final response = await _apiService.submitHRForm(
         name: _employeeName.text.trim(),
         phone: _phoneNumber.text.trim(),
@@ -136,6 +137,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
         siteId: _selectedSiteId!,
         authToken: token,
         createdBy: userId,
+        faceId: faceId,
       );
 
       final success = response['message'] == 'User created successfully';

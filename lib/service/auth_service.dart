@@ -95,20 +95,22 @@ class AuthService {
 
         String? photoUrl = user['photo']?.toString();
         String? shiftTime = user['shift_time']?.toString();
+        String? faceId = user['face_id']?.toString() ?? user['faceId']?.toString();
 
         final person = EmployeeModel(
           name: user['name']?.toString() ?? 'Unknown',
-          faceJpg: null, // Face extraction will be done in init_screen.dart
+          faceJpg: null,
           templates: null,
-          employeeId: null, // Will be set after clock-in if needed
+          employeeId: null,
           id: user['id']?.toString(),
           phone: user['phone']?.toString(),
           photo: photoUrl,
           shiftTime: shiftTime,
+          faceId: faceId,
         );
 
         await _dbService.insertPerson(person, isSynced: true);
-        print('Verification successful, saved user to SQLite');
+        print('Verification successful, saved user (faceId: $faceId) to SQLite');
         return true;
       } else {
         print('Verification failed with status: ${response.statusCode}');
@@ -181,55 +183,44 @@ class AuthService {
             final userId = prefs.getString('user_id') ?? '';
             final existingPerson = await _dbService.getPersonById(userId);
 
+            String? apiFaceId = user['face_id']?.toString() ?? user['faceId']?.toString();
+            String? photoUrl = user['photo']?.toString();
+
             if (existingPerson == null ||
                 existingPerson.photo == null ||
-                existingPerson.photo!.isEmpty) {
-              // Photo is missing, fetch from API response
-              String? photoUrl = user['photo']?.toString();
-              if (photoUrl != null && photoUrl.isNotEmpty) {
-                // Update or insert user with photo in SQLite
-                //
-                // IMPORTANT: `updatePerson` replaces the ENTIRE row (see
-                // DbService.updatePerson — ConflictAlgorithm.replace). This
-                // block only has a photo URL to add, so it must carry over
-                // the employee's already-enrolled face data (faceJpg,
-                // templates, faceId, employeeId) from `existingPerson`
-                // rather than hardcoding null — otherwise a routine
-                // permission/photo refresh silently wipes their registered
-                // face and they get treated as never-enrolled on the next
-                // clock-in/out.
-                final person = EmployeeModel(
-                  name:
-                      user['name']?.toString() ??
-                      prefs.getString('user_name') ??
-                      'Unknown',
-                  faceJpg: existingPerson?.faceJpg,
-                  templates: existingPerson?.templates,
-                  employeeId: existingPerson?.employeeId,
-                  id: userId,
-                  phone:
-                      user['phone']?.toString() ??
-                      prefs.getString('user_phone') ??
-                      '',
-                  photo: photoUrl,
-                  shiftTime: user['shift_time']?.toString(),
-                  faceId: existingPerson?.faceId,
-                );
+                existingPerson.photo!.isEmpty ||
+                (apiFaceId != null && apiFaceId.isNotEmpty && existingPerson.faceId != apiFaceId)) {
+              String? effectivePhoto = (photoUrl != null && photoUrl.isNotEmpty)
+                  ? photoUrl
+                  : existingPerson?.photo;
 
-                if (existingPerson == null) {
-                  // Insert new person
-                  await _dbService.insertPerson(person, isSynced: true);
-                  print('Inserted new user with photo to SQLite');
-                } else {
-                  // Update existing person with photo
-                  await _dbService.updatePerson(person);
-                  print('Updated user with photo in SQLite');
-                }
+              final person = EmployeeModel(
+                name:
+                    user['name']?.toString() ??
+                    prefs.getString('user_name') ??
+                    'Unknown',
+                faceJpg: existingPerson?.faceJpg,
+                templates: existingPerson?.templates,
+                employeeId: existingPerson?.employeeId,
+                id: userId,
+                phone:
+                    user['phone']?.toString() ??
+                    prefs.getString('user_phone') ??
+                    '',
+                photo: effectivePhoto,
+                shiftTime: user['shift_time']?.toString(),
+                faceId: apiFaceId ?? existingPerson?.faceId,
+              );
+
+              if (existingPerson == null) {
+                await _dbService.insertPerson(person, isSynced: true);
+                print('Inserted new user to SQLite with faceId: ${person.faceId}');
               } else {
-                print('No photo URL found in API response');
+                await _dbService.updatePerson(person);
+                print('Updated user in SQLite with faceId: ${person.faceId}');
               }
             } else {
-              print('Photo already exists in SQLite for user: $userId');
+              print('User data up to date in SQLite for user: $userId');
             }
           } else {
             print('No user data found in API response');
