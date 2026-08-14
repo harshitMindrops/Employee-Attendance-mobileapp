@@ -27,19 +27,21 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> checkLoginStatus() async {
-    // Wait for update check to complete
-    while (!widget.isUpdateCheckComplete) {
+    // Wait for update check to complete with a safety timeout (max 2 seconds)
+    int waitedMs = 0;
+    while (!widget.isUpdateCheckComplete && waitedMs < 2000) {
       await Future.delayed(const Duration(milliseconds: 100));
+      waitedMs += 100;
     }
 
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    bool loggedIn = prefs.getString('auth_token') != null;
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final bool loggedIn = prefs.getString('auth_token') != null;
 
     if (loggedIn) {
       unawaited(_syncAppVersion());
     }
 
-    await Future.delayed(const Duration(seconds: 3)); // Simulating loading time
+    await Future.delayed(const Duration(milliseconds: 1500)); // Smooth loading transition
 
     if (mounted) {
       setState(() {
@@ -50,7 +52,7 @@ class _SplashScreenState extends State<SplashScreen> {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => isLoggedIn == true ? bottomNavBar() : MyPhone(),
+          builder: (_) => loggedIn ? const bottomNavBar() : const MyPhone(),
         ),
       );
     }

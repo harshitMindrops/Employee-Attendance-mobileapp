@@ -77,6 +77,15 @@ class _bottomNavBarState extends State<bottomNavBar>
       }
       await _trackingService.reconcileTrackingState(context: context);
       await _checkAndResumeTracking();
+      // On every app open: check if user face is already in the local SDK gallery.
+      // If not (first open, app cleared, new device), download photo from server
+      // and enroll. If already enrolled, this is a fast no-op.
+      if (mounted) {
+        await AuthService.ensureUserFaceEnrolled(context);
+        // Also consume any pending login-time enrollment (e.g. OTP just completed).
+        await AuthService.enrollUserFace(context);
+      }
+
     });
   }
 

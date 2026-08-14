@@ -253,6 +253,88 @@ class FaceIdentityService {
   int get totalEmbeddingCount =>
       _gallery.values.fold(0, (s, l) => s + l.length);
 
+  /// Generate a new SDK-format face ID without touching the gallery.
+  ///
+  /// Call this before the server registration request so you can send the
+  /// SDK-generated ID to the server, then call [registerEmbedding] only after
+  /// the server call succeeds.
+  ///
+  /// Format: `FID-<24 hex chars>` (96 bits of random data).
+  static String generateFaceId() => _newFaceId();
+
+  /// Register a pre-computed [embedding] under a known [faceId].
+  ///
+  /// Use this to enroll a face from a server-side or locally captured photo:
+  /// ```
+  /// final emb = await identityService.computeEmbeddingFromBgra(...);
+  /// if (emb != null) await identityService.registerEmbedding(faceId, emb);
+  /// ```
+  ///
+  /// • If [faceId] already exists the embedding is appended (rolling window —
+  ///   oldest dropped when count exceeds [maxEmbeddingsPerFace]).
+  /// • If [faceId] is new, a fresh entry is created.
+  /// • Returns `false` and skips storage when the embedding fails the
+  ///   [minEmbeddingQuality] check.
+  Future<bool> registerEmbedding(String faceId, List<double> embedding) async {
+    final quality = embeddingQuality(embedding);
+    if (quality < minEmbeddingQuality) {
+      debugPrint('[FaceId] registerEmbedding rejected — low quality: '
+          '${quality.toStringAsFixed(2)} < $minEmbeddingQuality  faceId=$faceId');
+      return false;
+    }
+
+    if (_gallery.containsKey(faceId)) {
+      _gallery[faceId]!.add(embedding);
+      if (_gallery[faceId]!.length > maxEmbeddingsPerFace) {
+        _gallery[faceId]!.removeAt(0);
+      }
+      debugPrint('[FaceId] registerEmbedding — UPDATED $faceId  '
+          'embeddings=${_gallery[faceId]!.length}  '
+          'quality=${quality.toStringAsFixed(2)}');
+    } else {
+      _gallery[faceId] = [embedding];
+      debugPrint('[FaceId] registerEmbedding — NEW $faceId  '
+          'gallery=${_gallery.length}  '
+          'quality=${quality.toStringAsFixed(2)}');
+    }
+    await _flushToPrefs();
+    return true;
+  }
+
+  /// Compute an embedding from a BGRA8888 image (e.g. decoded from JPEG/PNG).
+  ///
+  /// Works on both Android and iOS — pass decoded BGRA bytes regardless of
+  /// platform, unlike [computeEmbedding] which expects platform-native format.
+  /// [bbox] and optional eye positions come from an ML Kit face detection pass.
+  Future<List<double>?> computeEmbeddingFromBgra({
+    required Uint8List bgraBytes,
+    required int imageWidth,
+    required int imageHeight,
+    required Rect faceBoundingBox,
+    double? leftEyeX,
+    double? leftEyeY,
+    double? rightEyeX,
+    double? rightEyeY,
+  }) async {
+    if (!isReady) return null;
+    final eyeAligned = leftEyeX != null && leftEyeY != null &&
+                       rightEyeX != null && rightEyeY != null;
+    debugPrint('[FaceId] computeEmbeddingFromBgra eyeAligned=$eyeAligned');
+    final input = await compute(_runPreprocessBgra, _PreprocessBgraInput(
+      bgraBytes: bgraBytes,
+      imageWidth: imageWidth,
+      imageHeight: imageHeight,
+      bbox: faceBoundingBox,
+      leftEyeX: leftEyeX,
+      leftEyeY: leftEyeY,
+      rightEyeX: rightEyeX,
+      rightEyeY: rightEyeY,
+      targetSize: _model.inputSize,
+    ));
+    if (input == null) return null;
+    return _model.infer(input);
+  }
+
   /// Check if any face in the gallery has similarity ≥ [registrationDuplicateThreshold]
   /// to [embedding] WITHOUT modifying the gallery. Use to pre-validate before
   /// committing a registration.
@@ -542,3 +624,33 @@ Float32List? _runPreprocess(_PreprocessInput inp) =>
       rightEyeX: inp.rightEyeX, rightEyeY: inp.rightEyeY,
       targetSize: inp.targetSize,
     );
+
+// ── BGRA isolate helper (used by computeEmbeddingFromBgra) ───────────────────
+
+class _PreprocessBgraInput {
+  const _PreprocessBgraInput({
+    required this.bgraBytes, required this.imageWidth, required this.imageHeight,
+    required this.bbox,
+    this.leftEyeX, this.leftEyeY, this.rightEyeX, this.rightEyeY,
+    this.targetSize = FacePreprocessor.defaultTargetSize,
+  });
+  final Uint8List bgraBytes;
+  final int imageWidth;
+  final int imageHeight;
+  final Rect bbox;
+  final double? leftEyeX;
+  final double? leftEyeY;
+  final double? rightEyeX;
+  final double? rightEyeY;
+  final int targetSize;
+}
+
+Float32List? _runPreprocessBgra(_PreprocessBgraInput inp) =>
+    FacePreprocessor.prepareFromBgra(
+      bgraBytes: inp.bgraBytes, imageWidth: inp.imageWidth,
+      imageHeight: inp.imageHeight, bbox: inp.bbox,
+      leftEyeX: inp.leftEyeX, leftEyeY: inp.leftEyeY,
+      rightEyeX: inp.rightEyeX, rightEyeY: inp.rightEyeY,
+      targetSize: inp.targetSize,
+    );
+

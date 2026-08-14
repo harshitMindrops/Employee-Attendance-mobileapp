@@ -14,6 +14,7 @@ import 'package:http_parser/http_parser.dart';
 import '../../service/api_service.dart';
 import '../../service/auth_service.dart';
 import '../../service/db_service.dart';
+import '../../service/face_enrollment_service.dart';
 import '../../model/employee_model.dart';
 
 class EmployeeData extends StatefulWidget {
@@ -48,18 +49,8 @@ class _EmployeeDataState extends State<EmployeeData> {
     return photo != null && photo.toString().isNotEmpty;
   }
 
-  String? _getFaceId(Map<String, dynamic> item) {
-    final faceId = item['face_id'] ?? item['faceId'];
-    if (faceId == null || faceId.toString().isEmpty) return null;
-    return faceId.toString();
-  }
-
   bool _needsFaceSetup(Map<String, dynamic> item) {
-    return !_hasPhoto(item) || _getFaceId(item) == null;
-  }
-
-  bool _hasPhotoButNoFaceId(Map<String, dynamic> item) {
-    return _hasPhoto(item) && _getFaceId(item) == null;
+    return !_hasPhoto(item);
   }
 
   List<dynamic> _filterEmployeesNeedingSetup(List<dynamic> employees) {
@@ -85,7 +76,7 @@ class _EmployeeDataState extends State<EmployeeData> {
     if (_searchQuery.isNotEmpty) {
       return 'No employee found';
     }
-    return 'All employees have photos and face IDs';
+    return 'All employees have photos uploaded';
   }
 
   Widget _buildEmployeeAvatar(Map<String, dynamic> item) {
@@ -208,7 +199,6 @@ class _EmployeeDataState extends State<EmployeeData> {
                         itemCount: employeesNeedingSetup.length,
                         itemBuilder: (context, index) {
                           var item = employeesNeedingSetup[index];
-                          final needsFaceIdOnly = _hasPhotoButNoFaceId(item);
                           return Card(
                             elevation: 4,
                             margin: const EdgeInsets.symmetric(
@@ -226,7 +216,7 @@ class _EmployeeDataState extends State<EmployeeData> {
                                 style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 16,
-                                ),
+                                  ),
                               ),
                               subtitle: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -237,36 +227,21 @@ class _EmployeeDataState extends State<EmployeeData> {
                                       'Role: ${item['role']}',
                                       style: TextStyle(color: Colors.grey[600]),
                                     ),
-                                  if (needsFaceIdOnly)
-                                    const Padding(
-                                      padding: EdgeInsets.only(top: 4),
-                                      child: Text(
-                                        'Photo on server — face ID missing',
-                                        style: TextStyle(
-                                          color: Colors.orange,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    )
-                                  else
-                                    const Padding(
-                                      padding: EdgeInsets.only(top: 4),
-                                      child: Text(
-                                        'Photo missing',
-                                        style: TextStyle(
-                                          color: Colors.redAccent,
-                                          fontWeight: FontWeight.w500,
-                                        ),
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      'Photo missing',
+                                      style: TextStyle(
+                                        color: Colors.redAccent,
+                                        fontWeight: FontWeight.w500,
                                       ),
                                     ),
+                                  ),
                                 ],
                               ),
-                              trailing: Icon(
-                                needsFaceIdOnly
-                                    ? Icons.face_retouching_natural
-                                    : Icons.camera_alt,
-                                color:
-                                    needsFaceIdOnly ? Colors.orange : Colors.blue,
+                              trailing: const Icon(
+                                Icons.camera_alt,
+                                color: Colors.blue,
                                 size: 28,
                               ),
                               onTap:
@@ -436,9 +411,7 @@ class _EmployeeDataState extends State<EmployeeData> {
               ),
               const SizedBox(height: 16),
               Text(
-                _hasPhotoButNoFaceId(employee)
-                    ? 'Re-scan face for ${employee['name'] ?? 'Employee'} to register face ID?'
-                    : 'Upload this photo for ${employee['name'] ?? 'Employee'}?',
+                'Upload this photo for ${employee['name'] ?? 'Employee'}?',
                 textAlign: TextAlign.center,
               ),
             ],
@@ -475,34 +448,41 @@ class _EmployeeDataState extends State<EmployeeData> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => const Center(child: CircularProgressIndicator()),
+      builder: (context) => const AlertDialog(
+        content: Row(
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(width: 20),
+            Expanded(child: Text('Uploading photo and saving face data...')),
+          ],
+        ),
+      ),
     );
 
     setState(() {
       _isUploading = true;
     });
 
+    EnrollmentResult? enrollResult;
+    Uint8List? uploadedImageBytes;
+    String? finalFaceId;
+
     try {
-      // Validate employee data
       if (employee['id'] == null) {
         throw Exception('Employee ID is missing');
       }
 
-      // Check if image file exists
       if (!await imageFile.exists()) {
         throw Exception('Image file does not exist');
       }
 
       debugPrint('Starting image upload for employee ID: ${employee['id']}');
-      debugPrint('Image path: ${imageFile.path}');
-      debugPrint('Image size: ${(await imageFile.length()) / 1024} KB');
 
       final uri = Uri.parse(
         '${EnvConfig.apiBaseUrl}/user/${employee['id']}',
       );
       final request = http.MultipartRequest('PATCH', uri);
 
-      // Retrieve auth token
       final prefs = await SharedPreferences.getInstance();
       final authToken = prefs.getString('auth_token');
 
@@ -510,24 +490,18 @@ class _EmployeeDataState extends State<EmployeeData> {
         throw Exception('No auth token found. Please log in again.');
       }
 
-      // Add headers
       request.headers['Authorization'] = 'Bearer $authToken';
       request.headers['Accept'] = 'application/json';
 
-      // Determine image MIME type
       String mimeType = 'image/jpeg';
       if (imageFile.path.toLowerCase().endsWith('.png')) {
         mimeType = 'image/png';
       }
 
-      debugPrint('Request headers: ${request.headers}');
-      debugPrint('Request URL: $uri');
-
       request.fields['role'] = employee['role'] ?? '';
-      final generatedFaceId = 'FID-${DateTime.now().millisecondsSinceEpoch}';
-      request.fields['face_id'] = generatedFaceId;
+      final employeeId = employee['id']?.toString() ?? '';
+      request.fields['face_id'] = employeeId;
 
-      // Add image file
       request.files.add(
         await http.MultipartFile.fromPath(
           'photo',
@@ -536,7 +510,7 @@ class _EmployeeDataState extends State<EmployeeData> {
         ),
       );
 
-      debugPrint('Sending multipart request with face_id: $generatedFaceId...');
+      debugPrint('Sending multipart request with face_id: $employeeId...');
       final response = await request.send().timeout(kUploadTimeout);
       final responseBody = await response.stream.bytesToString();
 
@@ -546,29 +520,51 @@ class _EmployeeDataState extends State<EmployeeData> {
       if (response.statusCode == 200) {
         final responseData = jsonDecode(responseBody);
         String? photoUrl = responseData['user']?['photo'];
-        String faceId = responseData['user']?['face_id'] ?? generatedFaceId;
+        String faceId = employeeId;
+        finalFaceId = faceId;
 
-        if (photoUrl != null && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Image uploaded successfully')),
+        if (photoUrl != null) {
+          uploadedImageBytes = await imageFile.readAsBytes();
+
+          // Save to SQLite
+          final person = EmployeeModel(
+            name: employee['name']?.toString() ?? 'Unknown',
+            faceJpg: uploadedImageBytes,
+            templates: Uint8List(0),
+            employeeId: null,
+            id: employeeId,
+            phone: employee['phone']?.toString(),
+            photo: photoUrl,
+            shiftTime: employee['shift_time']?.toString(),
+            faceId: faceId,
           );
 
-          // Save face data to local DB
-          await _processFaceData(employee, photoUrl, faceId, imageFile);
+          final existingPerson = await _dbService.getPersonById(
+            employee['id']?.toString() ?? '',
+          );
+          if (existingPerson != null) {
+            await _dbService.updatePerson(person);
+          } else {
+            await _dbService.insertPerson(person, isSynced: true);
+          }
 
-          // Refresh data
+          // Enroll in gallery
+          enrollResult = await FaceEnrollmentService.enrollFromBytes(
+            imageBytes: uploadedImageBytes,
+            faceId:     faceId,
+          );
+
+          Fluttertoast.showToast(
+            msg: 'Photo and face ID saved successfully!',
+            toastLength: Toast.LENGTH_LONG,
+            gravity: ToastGravity.BOTTOM,
+            backgroundColor: Colors.green,
+            textColor: Colors.white,
+          );
+
+          // Refresh data in background
           _fetchData();
           await AuthService().fetchAppPermission();
-
-          final updatedData = await _futureData;
-          final pendingEmployees = _filterEmployeesNeedingSetup(updatedData);
-          if (pendingEmployees.isEmpty && mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('All employees have photos and face IDs'),
-              ),
-            );
-          }
         } else {
           throw Exception('Photo URL not found in response');
         }
@@ -589,86 +585,69 @@ class _EmployeeDataState extends State<EmployeeData> {
       }
     } finally {
       if (mounted) {
-        Navigator.of(context).pop(); // Dismiss loading dialog
+        Navigator.of(context, rootNavigator: true).pop(); // Dismiss loading dialog
         setState(() {
           _isUploading = false;
         });
+
+        // If enrollment had an issue, show warning dialog now that loading dialog is dismissed
+        if (enrollResult != null && !enrollResult.success && uploadedImageBytes != null && finalFaceId != null) {
+          _showEnrollmentRetryDialog(
+            faceId:     finalFaceId,
+            imageBytes: uploadedImageBytes,
+            message:    enrollResult.errorMessage ?? 'Face enrollment failed.',
+          );
+        }
       }
     }
   }
 
-  // Process face data after upload and save to SQLite
-  Future<void> _processFaceData(
-    Map<String, dynamic> employee,
-    String photoUrl,
-    String faceId,
-    File imageFile,
-  ) async {
-    try {
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder:
-            (context) => AlertDialog(
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: const [
-                  CircularProgressIndicator(),
-                  SizedBox(height: 16),
-                  Text('Saving face data...'),
-                ],
-              ),
+  /// Shows a dialog when face enrollment fails, with a Retry option.
+  void _showEnrollmentRetryDialog({
+    required String     faceId,
+    required Uint8List  imageBytes,
+    required String     message,
+  }) {
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title:   const Text('Face Enrollment Warning'),
+        content: Text(
+          '$message\n\nPhoto was saved but face could not be enrolled locally. '
+          'The employee may need to re-upload their photo.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Dismiss'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green[700],
             ),
-      );
-
-      final Uint8List imageBytes = await imageFile.readAsBytes();
-
-      final person = EmployeeModel(
-        name: employee['name']?.toString() ?? 'Unknown',
-        faceJpg: imageBytes,
-        templates: Uint8List(0),
-        employeeId: null,
-        id: employee['id']?.toString(),
-        phone: employee['phone']?.toString(),
-        photo: photoUrl,
-        shiftTime: employee['shift_time']?.toString(),
-        faceId: faceId,
-      );
-
-      final existingPerson = await _dbService.getPersonById(
-        employee['id']?.toString() ?? '',
-      );
-      if (existingPerson != null) {
-        await _dbService.updatePerson(person);
-      } else {
-        await _dbService.insertPerson(person, isSynced: true);
-      }
-      debugPrint(
-        'Successfully saved face data and faceId ($faceId) for employee: ${employee['name']}',
-      );
-
-      if (mounted) {
-        Navigator.of(context).pop(); // Dismiss processing dialog
-        Fluttertoast.showToast(
-          msg: 'Photo and face ID saved successfully!',
-          toastLength: Toast.LENGTH_LONG,
-          gravity: ToastGravity.BOTTOM,
-          backgroundColor: Colors.green,
-          textColor: Colors.white,
-        );
-      }
-    } catch (e) {
-      debugPrint('Error processing face data: $e');
-      if (mounted) {
-        Navigator.of(context).pop(); // Dismiss processing dialog
-        Fluttertoast.showToast(
-          msg: 'Failed to save face data. Please try again.',
-          toastLength: Toast.LENGTH_LONG,
-          gravity: ToastGravity.BOTTOM,
-          backgroundColor: Colors.red,
-          textColor: Colors.white,
-        );
-      }
-    }
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              final retry = await FaceEnrollmentService.enrollFromBytes(
+                imageBytes: imageBytes,
+                faceId:     faceId,
+              );
+              if (mounted) {
+                Fluttertoast.showToast(
+                  msg: retry.success
+                      ? 'Face enrolled successfully!'
+                      : retry.errorMessage ?? 'Retry failed.',
+                  backgroundColor: retry.success ? Colors.green : Colors.red,
+                  textColor: Colors.white,
+                  gravity: ToastGravity.BOTTOM,
+                );
+              }
+            },
+            child: const Text('Retry', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
   }
 }

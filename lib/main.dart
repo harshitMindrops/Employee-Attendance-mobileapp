@@ -145,7 +145,9 @@ class VersionService {
       String currentVersion = packageInfo.version;
       print('Current Version: $currentVersion');
 
-      final response = await http.get(Uri.parse(versionUrl));
+      final response = await http
+          .get(Uri.parse(versionUrl))
+          .timeout(const Duration(seconds: 3));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         print("Data: $data");
@@ -157,10 +159,17 @@ class VersionService {
           'message': data['message'],
         };
       } else {
-        throw Exception('Failed to fetch version info');
+        throw Exception('Failed to fetch version info: ${response.statusCode}');
       }
     } catch (e) {
-      throw Exception('Error checking for update: $e');
+      print('Error checking for update: $e');
+      return {
+        'currentVersion': '1.0.0',
+        'latestVersion': '1.0.0',
+        'apkUrl': '',
+        'forceUpdate': false,
+        'message': '',
+      };
     }
   }
 

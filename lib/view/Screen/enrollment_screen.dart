@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../service/api_service.dart';
+import '../../service/face_enrollment_service.dart';
 import '../../utils/api_error_helper.dart';
 
 class EnrollmentScreen extends StatefulWidget {
@@ -114,43 +115,63 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
     }
 
     setState(() => _isLoading = true);
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('auth_token') ?? '';
+    final prefs  = await SharedPreferences.getInstance();
+    final token  = prefs.getString('auth_token') ?? '';
     final userId = prefs.getString('user_id') ?? '';
 
     try {
-      final faceId = 'FID-${DateTime.now().millisecondsSinceEpoch}';
       final response = await _apiService.submitHRForm(
-        name: _employeeName.text.trim(),
-        phone: _phoneNumber.text.trim(),
-        photo: _employeePhoto!,
-        role: _selectedRole!,
-        siteId: _selectedSiteId!,
+        name:      _employeeName.text.trim(),
+        phone:     _phoneNumber.text.trim(),
+        photo:     _employeePhoto!,
+        role:      _selectedRole!,
+        siteId:    _selectedSiteId!,
         authToken: token,
         createdBy: userId,
-        faceId: faceId,
       );
 
-      final success = response['message'] == 'User created successfully';
+      final success = response['message'] == 'User created successfully' ||
+                      response['success'] == true;
 
       if (success) {
         Fluttertoast.showToast(
-          msg: "Form submitted successfully!",
-          toastLength: Toast.LENGTH_SHORT,
-          gravity: ToastGravity.BOTTOM,
+          msg:             'Form submitted successfully!',
+          toastLength:     Toast.LENGTH_SHORT,
+          gravity:         ToastGravity.BOTTOM,
           backgroundColor: Colors.green,
-          textColor: Colors.white,
-          fontSize: 16.0,
+          textColor:       Colors.white,
+          fontSize:        16.0,
         );
 
-        // Reset the form
+        // Extract created user ID from server response
+        final createdUserId = response['user']?['id']?.toString() ??
+                              response['user']?['_id']?.toString() ??
+                              response['id']?.toString() ??
+                              response['data']?['id']?.toString() ??
+                              _phoneNumber.text.trim();
+
+        // Enroll face in local gallery under the user's permanent server ID
+        final imageBytes = await _employeePhoto!.readAsBytes();
+        final enrollResult = await FaceEnrollmentService.enrollFromBytes(
+          imageBytes: imageBytes,
+          faceId:     createdUserId,
+        );
+
+        if (!enrollResult.success && mounted) {
+          _showEnrollmentRetryDialog(
+            faceId:     createdUserId,
+            imageBytes: imageBytes,
+            message:    enrollResult.errorMessage ?? 'Face enrollment failed.',
+          );
+        }
+
+        // Reset the form regardless of enrollment outcome.
         _formKey.currentState!.reset();
         _employeeName.clear();
         _phoneNumber.clear();
-
         setState(() {
-          _employeePhoto = null;
-          _selectedRole = null;
+          _employeePhoto  = null;
+          _selectedRole   = null;
           _selectedSiteId = null;
         });
       } else {
@@ -165,6 +186,55 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
     } finally {
       setState(() => _isLoading = false);
     }
+  }
+
+  /// Shows a dialog when face enrollment fails, with a Retry option.
+  void _showEnrollmentRetryDialog({
+    required String    faceId,
+    required List<int> imageBytes,
+    required String    message,
+  }) {
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title:   const Text('Face Enrollment Warning'),
+        content: Text(
+          '$message\n\nThe employee was created on the server but face data '
+          'could not be enrolled locally. They may need to re-upload their photo.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Dismiss'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0A683A),
+            ),
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              final retry = await FaceEnrollmentService.enrollFromBytes(
+                imageBytes: Uint8List.fromList(imageBytes),
+                faceId: faceId,
+              );
+              if (mounted) {
+                Fluttertoast.showToast(
+                  msg: retry.success
+                      ? 'Face enrolled successfully!'
+                      : retry.errorMessage ?? 'Retry failed.',
+                  backgroundColor: retry.success ? Colors.green : Colors.red,
+                  textColor: Colors.white,
+                  gravity: ToastGravity.BOTTOM,
+                );
+              }
+            },
+            child: const Text('Retry', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
   }
 
   @override

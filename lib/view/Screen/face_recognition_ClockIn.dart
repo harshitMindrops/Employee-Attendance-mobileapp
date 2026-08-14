@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:attendance_app/config/env_config.dart';
 import 'package:attendance_app/utils/api_error_helper.dart';
 import 'package:attendance_app/utils/attendance_submit_result.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_face_liveness/flutter_face_liveness.dart';
@@ -41,6 +42,7 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
   // Populated from the last successful session — shown on the confirmation
   // screen alongside the employee's stored reference photo.
   Uint8List? _storedFaceJpg;
+  String? _storedPhotoUrl;
   Uint8List? _capturedImageJpeg;
   double? _matchScore;
   bool? _isNewFaceRegistration;
@@ -57,12 +59,28 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
     final person = await db.getPersonById(widget.user.id ?? '');
     String? faceId;
     Uint8List? faceJpg;
+    String? photoUrl;
+
     if (person != null && person.faceId != null && person.faceId!.isNotEmpty) {
       faceId = person.faceId;
       faceJpg = person.faceJpg;
+      photoUrl = person.photo;
     } else if (widget.user.faceId != null && widget.user.faceId!.isNotEmpty) {
       faceId = widget.user.faceId;
       faceJpg = widget.user.faceJpg;
+      photoUrl = widget.user.photo;
+    } else if (widget.user.id != null && widget.user.id!.isNotEmpty) {
+      faceId = widget.user.id;
+      faceJpg = person?.faceJpg ?? widget.user.faceJpg;
+      photoUrl = person?.photo ?? widget.user.photo;
+    } else if (person != null && person.id != null && person.id!.isNotEmpty) {
+      faceId = person.id;
+      faceJpg = person.faceJpg;
+      photoUrl = person.photo;
+    }
+
+    if (photoUrl == null || photoUrl.isEmpty) {
+      photoUrl = person?.photo ?? widget.user.photo;
     }
 
     // Legacy face data (templates blob) is not compatible with the new face_id flow.
@@ -70,6 +88,7 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
       setState(() {
         _userStoredFaceId = faceId;
         _storedFaceJpg = faceJpg;
+        _storedPhotoUrl = photoUrl;
         _loadingFaceId = false;
       });
       if (faceId == null || faceId.isEmpty) {
@@ -380,7 +399,10 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
   Widget _buildMatchComparison() {
     final scanned = _capturedImageJpeg;
     final stored  = _storedFaceJpg;
-    if (scanned == null && stored == null) return const SizedBox.shrink();
+    final photoUrl = _storedPhotoUrl;
+    if (scanned == null && stored == null && photoUrl == null) {
+      return const SizedBox.shrink();
+    }
 
     Widget photoTile(String label, Widget child) => Column(
           children: [
@@ -400,21 +422,41 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
           ],
         );
 
-    Widget photoOrPlaceholder(Uint8List? bytes) => bytes != null
-        ? Image.memory(bytes, fit: BoxFit.cover)
-        : Container(
+    Widget photoOrPlaceholder(Uint8List? bytes, String? url) {
+      if (bytes != null && bytes.isNotEmpty) {
+        return Image.memory(bytes, fit: BoxFit.cover);
+      }
+      if (url != null && url.isNotEmpty) {
+        return CachedNetworkImage(
+          imageUrl: url,
+          fit: BoxFit.cover,
+          placeholder: (context, url) => const Center(
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+          errorWidget: (context, url, error) => Container(
             color: Colors.grey[850],
             child: const Icon(Icons.person, color: Colors.grey, size: 40),
-          );
+          ),
+        );
+      }
+      return Container(
+        color: Colors.grey[850],
+        child: const Icon(Icons.person, color: Colors.grey, size: 40),
+      );
+    }
 
     return Column(
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            photoTile('Scanned now', photoOrPlaceholder(scanned)),
+            photoTile('Scanned now', photoOrPlaceholder(scanned, null)),
             const SizedBox(width: 24),
-            photoTile('On record', photoOrPlaceholder(stored)),
+            photoTile('On record', photoOrPlaceholder(stored, photoUrl)),
           ],
         ),
         const SizedBox(height: 16),
