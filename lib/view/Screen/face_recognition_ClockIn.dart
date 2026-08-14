@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:attendance_app/config/env_config.dart';
+import 'package:attendance_app/utils/api_error_helper.dart';
+import 'package:attendance_app/utils/attendance_submit_result.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_face_liveness/flutter_face_liveness.dart';
@@ -27,6 +30,7 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
   bool _recognized = false;
   String _clockTime = "";
   bool _isSubmitting = false;
+  String? _apiError;
   String? _userStoredFaceId;
 
   // Resolved before the camera/liveness widget is ever built, so the SDK is
@@ -61,17 +65,7 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
       faceJpg = widget.user.faceJpg;
     }
 
-    // No faceId in either source, but there IS a non-empty `templates` blob —
-    // that's the fingerprint of the old native facesdk_plugin pipeline
-    // (raw template bytes, byte-compared, no faceId/gallery concept at all).
-    // The old and new formats are not interchangeable, so instead of
-    // silently falling through into a fresh registration below with no
-    // explanation, tell the employee why they're being asked to scan again.
-    final legacyTemplates = person?.templates ?? widget.user.templates;
-    final isLegacyFaceData = (faceId == null || faceId.isEmpty) &&
-        legacyTemplates != null &&
-        legacyTemplates.isNotEmpty;
-
+    // Legacy face data (templates blob) is not compatible with the new face_id flow.
     if (mounted) {
       setState(() {
         _userStoredFaceId = faceId;
@@ -136,6 +130,12 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
     }
   }
 
+  void _goBackToAttendance() {
+    if (mounted) {
+      Navigator.pop(context);
+    }
+  }
+
   void _loadPermission() async {
     final prefs = await SharedPreferences.getInstance();
     List<String>? localPermissions = prefs.getStringList('user_app_permissions');
@@ -175,7 +175,7 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
     return !connectivityResult.contains(ConnectivityResult.none);
   }
 
-  Future<bool> submitOrStoreAttendance(
+  Future<AttendanceSubmitResult> submitOrStoreAttendance(
     EmployeeModel user,
     String clockInTime,
   ) async {
@@ -207,7 +207,11 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
             backgroundColor: Colors.red,
             textColor: Colors.white,
           );
-          return false;
+          return AttendanceSubmitResult.failed(
+            existingClockOut == null
+                ? "You are already clocked in! Please clock out first."
+                : "You have already completed today's attendance.",
+          );
         }
         navigateToHomeScreen();
       }
@@ -229,14 +233,16 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
           "clockInCreatedById": createdById,
         };
 
-        final response = await http.post(
-          Uri.parse(EnvConfig.buildApiUrl("attendence")),
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": "Bearer $authToken",
-          },
-          body: jsonEncode(payload),
-        );
+        final response = await http
+            .post(
+              Uri.parse(EnvConfig.buildApiUrl("attendence")),
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": "Bearer $authToken",
+              },
+              body: jsonEncode(payload),
+            )
+            .timeout(kAttendanceTimeout);
 
         if (response.statusCode == 200 || response.statusCode == 201) {
           final responseData = jsonDecode(response.body);
@@ -273,10 +279,33 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
             print('Error starting tracking: $trackingError');
           }
 
-          return true;
+          return AttendanceSubmitResult.succeeded();
         }
+
+        String errorMessage = 'Clock-in failed. Please try again.';
+        try {
+          final errorBody = jsonDecode(response.body);
+          if (errorBody is Map && errorBody['message'] != null) {
+            errorMessage = errorBody['message'].toString();
+          } else if (errorBody is Map && errorBody['error'] != null) {
+            errorMessage = errorBody['error'].toString();
+          }
+        } catch (_) {
+          errorMessage =
+              'Clock-in failed (status ${response.statusCode}). Please try again.';
+        }
+        return AttendanceSubmitResult.failed(errorMessage);
+      } on TimeoutException {
+        return AttendanceSubmitResult.failed(
+          'Request timed out. Please check your internet connection and try again.',
+        );
+      } on SocketException {
+        return AttendanceSubmitResult.failed(
+          'No internet connection. Please check your network.',
+        );
       } catch (e) {
         print('API call failed: $e');
+        return AttendanceSubmitResult.failed(userFriendlyApiError(e));
       }
     }
 
@@ -301,7 +330,7 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
       backgroundColor: isConnected ? Colors.orange : Colors.blue,
       textColor: Colors.white,
     );
-    return true;
+    return AttendanceSubmitResult.storedLocally();
   }
 
   void _handleRetake() {
@@ -311,28 +340,39 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
       _capturedImageJpeg = null;
       _matchScore = null;
       _isNewFaceRegistration = null;
+      _apiError = null;
     });
   }
 
   void _handleConfirm() async {
     setState(() {
       _isSubmitting = true;
+      _apiError = null;
     });
 
     final clockInTime = DateTime.now().toIso8601String();
-    bool success = await submitOrStoreAttendance(widget.user, clockInTime);
+    final result = await submitOrStoreAttendance(widget.user, clockInTime);
+
+    if (!mounted) return;
 
     setState(() {
       _isSubmitting = false;
+      if (!result.success) {
+        _apiError = result.errorMessage;
+      }
     });
 
-    if (success && mounted) {
+    if (result.success && mounted) {
       Future.delayed(const Duration(seconds: 1), () {
         if (mounted) {
           _loadPermission();
         }
       });
     }
+  }
+
+  void _handleRetry() {
+    _handleConfirm();
   }
 
   // Shows the just-scanned face next to the employee's stored reference
@@ -398,11 +438,18 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) {
+          _goBackToAttendance();
+        }
+      },
+      child: Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         leading: IconButton(
-          onPressed: () => _loadPermission(),
+          onPressed: _goBackToAttendance,
           icon: const Icon(Icons.cancel_outlined, color: Colors.white),
         ),
         title: const Text(
@@ -492,6 +539,26 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
                       const SizedBox(height: 30),
                       _buildMatchComparison(),
                       const SizedBox(height: 30),
+                      if (_apiError != null) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.red.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.redAccent),
+                          ),
+                          child: Text(
+                            _apiError!,
+                            style: const TextStyle(
+                              color: Colors.redAccent,
+                              fontSize: 14,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
 
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -568,6 +635,28 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
                           ),
                         ],
                       ),
+                      if (_apiError != null) ...[
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          onPressed: _isSubmitting ? null : _handleRetry,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.orange[800],
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 28,
+                              vertical: 12,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12.0),
+                            ),
+                          ),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text(
+                            'Retry',
+                            style: TextStyle(fontSize: 16),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 30),
                     ],
                   ),
@@ -576,6 +665,7 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
             ),
         ],
       ),
+    ),
     );
   }
 }

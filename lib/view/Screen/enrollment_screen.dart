@@ -6,9 +6,8 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import '../../service/api_service.dart';
-import '../auth/phone.dart';
+import '../../utils/api_error_helper.dart';
 
 class EnrollmentScreen extends StatefulWidget {
   const EnrollmentScreen({Key? key}) : super(key: key);
@@ -29,14 +28,12 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
   bool _isSitesLoading = false;
   String? _selectedRole;
   String? _selectedSiteId;
-  String? _nameError, _phoneError, _selectedSiteError, _errorText;
-  String _version = "Loading...";
+  String? _selectedSiteError;
   List<Map<String, dynamic>> _sites = [];
 
   @override
   void initState() {
     super.initState();
-    _getAppVersion();
     _loadSitesForDropdown();
   }
 
@@ -45,12 +42,6 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
     _employeeName.dispose();
     _phoneNumber.dispose();
     super.dispose();
-  }
-
-  Future<void> _getAppVersion() async {
-    final pkg = await PackageInfo.fromPlatform();
-    if (!mounted) return;
-    setState(() => _version = pkg.version);
   }
 
   Future<void> _loadSitesForDropdown() async {
@@ -167,10 +158,10 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
             response['error']?['message'] ??
             response['message'] ??
             'Submission failed';
-        _showSnackBar(err);
+        _showSnackBar(err.toString());
       }
     } catch (e) {
-      _showSnackBar('Error: $e');
+      _showSnackBar(userFriendlyApiError(e));
     } finally {
       setState(() => _isLoading = false);
     }

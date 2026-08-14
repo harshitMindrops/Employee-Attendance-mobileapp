@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:attendance_app/config/env_config.dart';
+import 'package:attendance_app/utils/api_error_helper.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:http/http.dart' as http;
@@ -13,7 +15,6 @@ import '../../service/api_service.dart';
 import '../../service/auth_service.dart';
 import '../../service/db_service.dart';
 import '../../model/employee_model.dart';
-import '../auth/phone.dart';
 
 class EmployeeData extends StatefulWidget {
   const EmployeeData({super.key});
@@ -42,87 +43,81 @@ class _EmployeeDataState extends State<EmployeeData> {
     });
   }
 
-  // Download image from URL
-  Future<Uint8List?> _downloadImage(String imageUrl) async {
-    try {
-      debugPrint('Downloading image from URL: $imageUrl');
-      final response = await http.get(Uri.parse(imageUrl));
-      if (response.statusCode == 200) {
-        debugPrint('Downloaded image: ${response.bodyBytes.length} bytes');
-        return response.bodyBytes;
-      } else {
-        debugPrint('Failed to download image: ${response.statusCode}');
-        return null;
-      }
-    } catch (e) {
-      debugPrint('Error downloading image: $e');
-      return null;
+  bool _hasPhoto(Map<String, dynamic> item) {
+    final photo = item['photo'];
+    return photo != null && photo.toString().isNotEmpty;
+  }
+
+  String? _getFaceId(Map<String, dynamic> item) {
+    final faceId = item['face_id'] ?? item['faceId'];
+    if (faceId == null || faceId.toString().isEmpty) return null;
+    return faceId.toString();
+  }
+
+  bool _needsFaceSetup(Map<String, dynamic> item) {
+    return !_hasPhoto(item) || _getFaceId(item) == null;
+  }
+
+  bool _hasPhotoButNoFaceId(Map<String, dynamic> item) {
+    return _hasPhoto(item) && _getFaceId(item) == null;
+  }
+
+  List<dynamic> _filterEmployeesNeedingSetup(List<dynamic> employees) {
+    var filtered =
+        employees.where((item) => _needsFaceSetup(item)).toList()
+          ..sort((a, b) => (a['name'] ?? '').compareTo(b['name'] ?? ''));
+
+    if (_searchQuery.isNotEmpty) {
+      filtered =
+          filtered
+              .where(
+                (item) =>
+                    (item['name'] ?? '').toLowerCase().contains(_searchQuery) ||
+                    (item['phone'] ?? '').toLowerCase().contains(_searchQuery),
+              )
+              .toList();
     }
+
+    return filtered;
   }
 
-  // Extract face features from image (deprecated, managed by flutter_face_liveness)
-  Future<Map<String, Uint8List>?> _extractFaceFeatures(
-    Uint8List imageBytes,
-  ) async {
-    return null;
-  }
-
-  // Handle sign-out process
-  Future<void> _signOut() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.clear(); // Clear all preferences for a clean logout
-
-      if (mounted) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => MyPhone()),
-        );
-        Fluttertoast.showToast(
-          msg: 'Logged out successfully',
-          toastLength: Toast.LENGTH_SHORT,
-          gravity: ToastGravity.BOTTOM,
-          backgroundColor: Colors.green,
-        );
-      }
-    } catch (e) {
-      debugPrint('Sign-out error: $e');
-      if (mounted) {
-        Fluttertoast.showToast(
-          msg: 'Error logging out: $e',
-          toastLength: Toast.LENGTH_LONG,
-          gravity: ToastGravity.BOTTOM,
-          backgroundColor: Colors.red,
-        );
-      }
+  String _emptyListMessage() {
+    if (_searchQuery.isNotEmpty) {
+      return 'No employee found';
     }
+    return 'All employees have photos and face IDs';
   }
 
-  // Show logout confirmation dialog
-  void _showLogoutDialog() {
-    showDialog(
-      context: context,
-      builder:
-          (context) => AlertDialog(
-            title: const Text('Confirm Logout'),
-            content: const Text('Are you sure you want to log out?'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  _signOut();
-                },
-                child: const Text(
-                  'Logout',
-                  style: TextStyle(color: Colors.red),
+  Widget _buildEmployeeAvatar(Map<String, dynamic> item) {
+    final photoUrl = item['photo']?.toString();
+    if (_hasPhoto(item) && photoUrl != null) {
+      return CircleAvatar(
+        radius: 30,
+        backgroundColor: Colors.grey[300],
+        child: ClipOval(
+          child: CachedNetworkImage(
+            imageUrl: photoUrl,
+            width: 60,
+            height: 60,
+            fit: BoxFit.cover,
+            placeholder:
+                (context, url) => const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
                 ),
-              ),
-            ],
+            errorWidget:
+                (context, url, error) =>
+                    const Icon(Icons.person, size: 30, color: Colors.white),
           ),
+        ),
+      );
+    }
+
+    return CircleAvatar(
+      radius: 30,
+      backgroundColor: Colors.grey[300],
+      child: const Icon(Icons.person, size: 30, color: Colors.white),
     );
   }
 
@@ -174,9 +169,7 @@ class _EmployeeDataState extends State<EmployeeData> {
                             ),
                             const SizedBox(height: 16),
                             Text(
-                              _searchQuery.isNotEmpty
-                                  ? 'All employees have photos'
-                                  : 'No employee found',
+                              _emptyListMessage(),
                               style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
@@ -187,46 +180,18 @@ class _EmployeeDataState extends State<EmployeeData> {
                         ),
                       );
                     } else {
-                      var employeesWithoutPhoto =
-                          snapshot.data!
-                              .where(
-                                (item) =>
-                                    item['photo'] == null ||
-                                    item['photo'].isEmpty,
-                              )
-                              .toList();
-
-                      // Sort by name for better UX
-                      employeesWithoutPhoto.sort(
-                        (a, b) => (a['name'] ?? '').compareTo(b['name'] ?? ''),
+                      final employeesNeedingSetup = _filterEmployeesNeedingSetup(
+                        snapshot.data!,
                       );
 
-                      // Apply search filter
-                      if (_searchQuery.isNotEmpty) {
-                        employeesWithoutPhoto =
-                            employeesWithoutPhoto
-                                .where(
-                                  (item) =>
-                                      (item['name'] ?? '')
-                                          .toLowerCase()
-                                          .contains(_searchQuery) ||
-                                      (item['phone'] ?? '')
-                                          .toLowerCase()
-                                          .contains(_searchQuery),
-                                )
-                                .toList();
-                      }
-
-                      if (employeesWithoutPhoto.isEmpty) {
+                      if (employeesNeedingSetup.isEmpty) {
                         return Center(
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               const SizedBox(height: 16),
                               Text(
-                                _searchQuery.isEmpty
-                                    ? 'All employees have photos'
-                                    : 'No employee found',
+                                _emptyListMessage(),
                                 style: const TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
@@ -240,9 +205,10 @@ class _EmployeeDataState extends State<EmployeeData> {
 
                       return ListView.builder(
                         padding: const EdgeInsets.all(10),
-                        itemCount: employeesWithoutPhoto.length,
+                        itemCount: employeesNeedingSetup.length,
                         itemBuilder: (context, index) {
-                          var item = employeesWithoutPhoto[index];
+                          var item = employeesNeedingSetup[index];
+                          final needsFaceIdOnly = _hasPhotoButNoFaceId(item);
                           return Card(
                             elevation: 4,
                             margin: const EdgeInsets.symmetric(
@@ -254,15 +220,7 @@ class _EmployeeDataState extends State<EmployeeData> {
                             ),
                             child: ListTile(
                               contentPadding: const EdgeInsets.all(12),
-                              leading: CircleAvatar(
-                                radius: 30,
-                                backgroundColor: Colors.grey[300],
-                                child: const Icon(
-                                  Icons.person,
-                                  size: 30,
-                                  color: Colors.white,
-                                ),
-                              ),
+                              leading: _buildEmployeeAvatar(item),
                               title: Text(
                                 item['name'] ?? 'No Name',
                                 style: const TextStyle(
@@ -279,12 +237,36 @@ class _EmployeeDataState extends State<EmployeeData> {
                                       'Role: ${item['role']}',
                                       style: TextStyle(color: Colors.grey[600]),
                                     ),
-                                  const SizedBox(height: 4),
+                                  if (needsFaceIdOnly)
+                                    const Padding(
+                                      padding: EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        'Photo on server — face ID missing',
+                                        style: TextStyle(
+                                          color: Colors.orange,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    )
+                                  else
+                                    const Padding(
+                                      padding: EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        'Photo missing',
+                                        style: TextStyle(
+                                          color: Colors.redAccent,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
-                              trailing: const Icon(
-                                Icons.camera_alt,
-                                color: Colors.blue,
+                              trailing: Icon(
+                                needsFaceIdOnly
+                                    ? Icons.face_retouching_natural
+                                    : Icons.camera_alt,
+                                color:
+                                    needsFaceIdOnly ? Colors.orange : Colors.blue,
                                 size: 28,
                               ),
                               onTap:
@@ -416,7 +398,9 @@ class _EmployeeDataState extends State<EmployeeData> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Error accessing camera: $e')));
+        ).showSnackBar(
+          SnackBar(content: Text(userFriendlyApiError(e))),
+        );
       }
     }
   }
@@ -452,7 +436,9 @@ class _EmployeeDataState extends State<EmployeeData> {
               ),
               const SizedBox(height: 16),
               Text(
-                'Upload this photo for ${employee['name'] ?? 'Employee'}?',
+                _hasPhotoButNoFaceId(employee)
+                    ? 'Re-scan face for ${employee['name'] ?? 'Employee'} to register face ID?'
+                    : 'Upload this photo for ${employee['name'] ?? 'Employee'}?',
                 textAlign: TextAlign.center,
               ),
             ],
@@ -551,7 +537,7 @@ class _EmployeeDataState extends State<EmployeeData> {
       );
 
       debugPrint('Sending multipart request with face_id: $generatedFaceId...');
-      final response = await request.send();
+      final response = await request.send().timeout(kUploadTimeout);
       final responseBody = await response.stream.bytesToString();
 
       debugPrint('Response status: ${response.statusCode}');
@@ -574,17 +560,13 @@ class _EmployeeDataState extends State<EmployeeData> {
           _fetchData();
           await AuthService().fetchAppPermission();
 
-          // Check if all employees now have photos
           final updatedData = await _futureData;
-          final employeesWithoutPhoto =
-              updatedData
-                  .where(
-                    (item) => item['photo'] == null || item['photo'].isEmpty,
-                  )
-                  .toList();
-          if (employeesWithoutPhoto.isEmpty && mounted) {
+          final pendingEmployees = _filterEmployeesNeedingSetup(updatedData);
+          if (pendingEmployees.isEmpty && mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('All employees have photos')),
+              const SnackBar(
+                content: Text('All employees have photos and face IDs'),
+              ),
             );
           }
         } else {
@@ -601,7 +583,9 @@ class _EmployeeDataState extends State<EmployeeData> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Image upload failed: $e')));
+        ).showSnackBar(
+          SnackBar(content: Text(userFriendlyApiError(e))),
+        );
       }
     } finally {
       if (mounted) {
@@ -651,7 +635,14 @@ class _EmployeeDataState extends State<EmployeeData> {
         faceId: faceId,
       );
 
-      await _dbService.updatePerson(person);
+      final existingPerson = await _dbService.getPersonById(
+        employee['id']?.toString() ?? '',
+      );
+      if (existingPerson != null) {
+        await _dbService.updatePerson(person);
+      } else {
+        await _dbService.insertPerson(person, isSynced: true);
+      }
       debugPrint(
         'Successfully saved face data and faceId ($faceId) for employee: ${employee['name']}',
       );
@@ -659,7 +650,7 @@ class _EmployeeDataState extends State<EmployeeData> {
       if (mounted) {
         Navigator.of(context).pop(); // Dismiss processing dialog
         Fluttertoast.showToast(
-          msg: 'Face registered successfully for employee!',
+          msg: 'Photo and face ID saved successfully!',
           toastLength: Toast.LENGTH_LONG,
           gravity: ToastGravity.BOTTOM,
           backgroundColor: Colors.green,
@@ -671,7 +662,7 @@ class _EmployeeDataState extends State<EmployeeData> {
       if (mounted) {
         Navigator.of(context).pop(); // Dismiss processing dialog
         Fluttertoast.showToast(
-          msg: 'Failed to save face data: $e',
+          msg: 'Failed to save face data. Please try again.',
           toastLength: Toast.LENGTH_LONG,
           gravity: ToastGravity.BOTTOM,
           backgroundColor: Colors.red,

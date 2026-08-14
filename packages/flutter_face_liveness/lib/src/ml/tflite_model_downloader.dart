@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -80,25 +81,38 @@ class TFLiteModelDownloader {
   Future<void> _download(String url, File dest) async {
     try {
       final request  = http.Request('GET', Uri.parse(url));
-      final response = await http.Client().send(request);
+      final client   = http.Client();
+      try {
+        final response = await client.send(request).timeout(
+          const Duration(minutes: 5),
+          onTimeout: () {
+            client.close();
+            throw TimeoutException('TFLite model download timed out');
+          },
+        );
 
-      if (response.statusCode != 200) {
-        debugPrint('[TFLiteModelDownloader] HTTP ${response.statusCode} from $url');
-        return;
+        if (response.statusCode != 200) {
+          debugPrint('[TFLiteModelDownloader] HTTP ${response.statusCode} from $url');
+          return;
+        }
+
+        final total    = response.contentLength ?? 0;
+        int   received = 0;
+        final sink     = dest.openWrite();
+
+        await for (final chunk in response.stream.timeout(
+          const Duration(minutes: 5),
+        )) {
+          sink.add(chunk);
+          received += chunk.length;
+          if (total > 0) onProgress?.call(received / total);
+        }
+        await sink.flush();
+        await sink.close();
+        onProgress?.call(1.0);
+      } finally {
+        client.close();
       }
-
-      final total    = response.contentLength ?? 0;
-      int   received = 0;
-      final sink     = dest.openWrite();
-
-      await for (final chunk in response.stream) {
-        sink.add(chunk);
-        received += chunk.length;
-        if (total > 0) onProgress?.call(received / total);
-      }
-      await sink.flush();
-      await sink.close();
-      onProgress?.call(1.0);
     } catch (e) {
       debugPrint('[TFLiteModelDownloader] Download error from $url: $e');
       if (await dest.exists()) await dest.delete();

@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../service/auth_service.dart';
-
 class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key});
 
@@ -52,72 +50,6 @@ class _AboutScreenState extends State<AboutScreen> {
         context,
       ).showSnackBar(SnackBar(content: Text('Error: Unable to open website')));
     }
-  }
-
-  void _showLogoutDialog() {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          title: const Row(
-            children: [
-              Icon(Icons.logout, color: Color(0xFF0A683A)),
-              SizedBox(width: 8),
-              Text('Confirm Logout'),
-            ],
-          ),
-          content: const Text.rich(
-            TextSpan(
-              text: 'Are you sure you want to ',
-              children: [
-                TextSpan(
-                  text: 'logout',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF0A683A),
-                  ),
-                ),
-                TextSpan(text: '?'),
-              ],
-            ),
-          ),
-          actionsPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 8,
-          ),
-          actions: [
-            OutlinedButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-              },
-              style: OutlinedButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              ),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton.icon(
-              onPressed: () async {
-                Navigator.pop(dialogContext);
-                await AuthService().signOut();
-              },
-              icon: const Icon(Icons.exit_to_app),
-              label: const Text('Logout'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0A683A),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
   }
 
   @override

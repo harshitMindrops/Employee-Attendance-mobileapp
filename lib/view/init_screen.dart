@@ -128,7 +128,6 @@ class _bottomNavBarState extends State<bottomNavBar>
     try {
       await dbService.init();
       await _loadUserInfo();
-      await _extractFaceDataIfNeeded();
       await _loadPermissions();
     } catch (e) {
       print('Initialization error: $e');
@@ -261,14 +260,6 @@ class _bottomNavBarState extends State<bottomNavBar>
       });
     }
   }
-
-  // Legacy face extraction removed: flutter_face_liveness now handles all
-  // face verification via persistent face_id (FID-xxxx). No photo processing needed.
-  Future<void> _extractFaceDataIfNeeded() async {
-    // No-op: superseded by flutter_face_liveness face_id flow
-  }
-
-  // _initializeFaceSDK, _downloadImage, _extractFaceFeatures removed (legacy stubs)
 
   void _onItemTapped(int index) {
     setState(() {
@@ -799,102 +790,6 @@ class _bottomNavBarState extends State<bottomNavBar>
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildDrawerHeader() {
-    return DrawerHeader(
-      decoration: BoxDecoration(color: Colors.white),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          CircleAvatar(
-            radius: 36,
-            backgroundColor: Colors.white,
-            child: _avatarImage(72),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _userName ?? 'Loading...',
-                  style: GoogleFonts.poppins(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                    shadows: [
-                      Shadow(
-                        blurRadius: 4,
-                        color: Colors.black26,
-                        offset: Offset(1, 1),
-                      ),
-                    ],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _userPhone ?? 'Loading...',
-                  style: GoogleFonts.poppins(
-                    color: Colors.white70,
-                    fontSize: 14,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                if (_user != null && _userSiteName != null)
-                  Text(
-                    'Site: ${_userSiteName}',
-                    style: GoogleFonts.poppins(
-                      color: Colors.white70,
-                      fontSize: 13,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                if (_user != null && _userRole != null)
-                  Text(
-                    'Role: ${_userRole}',
-                    style: GoogleFonts.poppins(
-                      color: Colors.white70,
-                      fontSize: 13,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDrawerListTile({
-    required String title,
-    required IconData icon,
-    required VoidCallback onTap,
-  }) {
-    return ListTile(
-      leading: Icon(icon, color: Color(0xFF13C16A), size: 28),
-      title: Text(
-        title,
-        style: GoogleFonts.poppins(
-          color: Colors.white,
-          fontWeight: FontWeight.w500,
-          fontSize: 16,
-        ),
-      ),
-      onTap: onTap,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      hoverColor: secondaryColor.withOpacity(0.1),
-      splashColor: secondaryColor.withOpacity(0.2),
-      tileColor: Color(0xFF0A683A),
     );
   }
 }

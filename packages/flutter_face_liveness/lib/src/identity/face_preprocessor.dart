@@ -106,6 +106,53 @@ class FacePreprocessor {
     }
   }
 
+  /// Prepare model input from a static image encoded as BGRA bytes.
+  ///
+  /// Used for enrollment from JPEG/PNG files on both Android and iOS.
+  static Float32List? prepareFromBgra({
+    required Uint8List bgraBytes,
+    required int imageWidth,
+    required int imageHeight,
+    required Rect bbox,
+    double? leftEyeX,
+    double? leftEyeY,
+    double? rightEyeX,
+    double? rightEyeY,
+    int targetSize = defaultTargetSize,
+  }) {
+    try {
+      final hasEyes = leftEyeX != null &&
+          leftEyeY != null &&
+          rightEyeX != null &&
+          rightEyeY != null;
+
+      if (hasEyes) {
+        final aligned = _alignedCropBgra(
+          bgraBytes,
+          imageWidth,
+          imageHeight,
+          leftEyeX,
+          leftEyeY,
+          rightEyeX,
+          rightEyeY,
+          targetSize,
+        );
+        if (aligned != null) return aligned;
+      }
+
+      return _fromBgra(
+        bgraBytes,
+        imageWidth,
+        imageHeight,
+        bbox,
+        targetSize,
+      );
+    } catch (e) {
+      debugPrint('[FacePreprocessor] prepareFromBgra: $e');
+      return null;
+    }
+  }
+
   // ── Eye-aligned crop (iOS / BGRA) ─────────────────────────────────────────
 
   static Float32List? _alignedCropBgra(

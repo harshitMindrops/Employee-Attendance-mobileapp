@@ -7,6 +7,7 @@ import 'package:mime/mime.dart';
 import 'package:path/path.dart' as path;
 import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../utils/api_error_helper.dart';
 
 class ApiService {
   // static const String _baseUrl = "https://faceapp-api.mindrops.com/api/v1/hr";
@@ -65,7 +66,7 @@ class ApiService {
       );
 
       print('Sending request to API...');
-      var response = await request.send();
+      var response = await request.send().timeout(kUploadTimeout);
       var responseBody = await response.stream.bytesToString();
 
       print('Response Code: ${response.statusCode}');
@@ -82,9 +83,20 @@ class ApiService {
               errorResponse['error'] ?? 'API Error: ${response.statusCode}',
         };
       }
+    } on TimeoutException {
+      return {
+        'success': false,
+        'message':
+            'Upload timed out. Please check your internet connection and try again.',
+      };
+    } on SocketException {
+      return {
+        'success': false,
+        'message': 'No internet connection. Please check your network.',
+      };
     } catch (e) {
       print('Error during submission: $e');
-      return {'success': false, 'message': e.toString()};
+      return {'success': false, 'message': userFriendlyApiError(e)};
     }
   }
 

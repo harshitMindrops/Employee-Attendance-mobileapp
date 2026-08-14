@@ -203,29 +203,91 @@ class MyHomePageState extends State<MyHomePage> {
 
       for (var record in unsyncedRecords) {
         try {
-          final response = await http.post(
-            Uri.parse(EnvConfig.buildApiUrl("attendance")),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $authToken',
-            },
-            body: jsonEncode({
-              'employeeId': record['employeeId'],
-              'name': record['name'],
-              'clockIn': record['clockIn'],
-              'clockOut': record['clockOut'],
-              'date': record['date'],
-            }),
-          );
+          final userId = record['employeeId']?.toString() ?? '';
+          final name = record['name']?.toString() ?? '';
+          final date = record['date']?.toString() ?? '';
+          final createdById = prefs.getString('user_id') ?? userId;
+          bool recordSynced = true;
 
-          if (response.statusCode == 200 || response.statusCode == 201) {
+          if (record['clockIn'] != null) {
+            final clockInPayload = {
+              'attendance': true,
+              'userId': userId,
+              'name': name,
+              'clockIn': DateTime.parse(record['clockIn'] as String)
+                  .toUtc()
+                  .toIso8601String(),
+              'Date': date,
+              'clockInCreatedById': createdById,
+            };
+
+            final clockInResponse = await http
+                .post(
+                  Uri.parse(EnvConfig.buildApiUrl('attendence')),
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer $authToken',
+                  },
+                  body: jsonEncode(clockInPayload),
+                )
+                .timeout(const Duration(seconds: 90));
+
+            if (clockInResponse.statusCode == 200 ||
+                clockInResponse.statusCode == 201) {
+              final responseData = jsonDecode(clockInResponse.body);
+              final attendanceId = responseData['data']?['id']?.toString();
+              if (attendanceId != null) {
+                await prefs.setString('attendance_id', attendanceId);
+                await prefs.setBool('isClockedIn', true);
+              }
+            } else {
+              recordSynced = false;
+              await _dbService.updateSyncError(
+                record['id'] as int,
+                'Failed to sync clock-in: ${clockInResponse.statusCode} - ${clockInResponse.body}',
+              );
+            }
+          }
+
+          if (recordSynced && record['clockOut'] != null) {
+            final clockOutPayload = {
+              'attendance': false,
+              'userId': userId,
+              'name': name,
+              'clockOut': DateTime.parse(record['clockOut'] as String)
+                  .toUtc()
+                  .toIso8601String(),
+              'Date': date,
+              'clockOutCreatedById': createdById,
+            };
+
+            final clockOutResponse = await http
+                .post(
+                  Uri.parse(EnvConfig.buildApiUrl('attendence')),
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer $authToken',
+                  },
+                  body: jsonEncode(clockOutPayload),
+                )
+                .timeout(const Duration(seconds: 90));
+
+            if (clockOutResponse.statusCode == 200 ||
+                clockOutResponse.statusCode == 201) {
+              await prefs.setBool('isClockedIn', false);
+              await prefs.remove('attendance_id');
+            } else {
+              recordSynced = false;
+              await _dbService.updateSyncError(
+                record['id'] as int,
+                'Failed to sync clock-out: ${clockOutResponse.statusCode} - ${clockOutResponse.body}',
+              );
+            }
+          }
+
+          if (recordSynced) {
             await _dbService.markAttendanceAsSynced(record['id'] as int);
             syncedAttendanceIds.add(record['id'] as int);
-          } else {
-            await _dbService.updateSyncError(
-              record['id'] as int,
-              'Failed to sync: ${response.statusCode} - ${response.body}',
-            );
           }
         } catch (e) {
           await _dbService.updateSyncError(record['id'] as int, e.toString());
@@ -323,72 +385,6 @@ class MyHomePageState extends State<MyHomePage> {
         );
       }
     }
-  }
-
-  void _showLogoutDialog() {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          title: Row(
-            children: const [
-              Icon(Icons.logout, color: Color(0xFF0A683A)),
-              SizedBox(width: 8),
-              Text('Confirm Logout'),
-            ],
-          ),
-          content: const Text.rich(
-            TextSpan(
-              text: 'Are you sure you want to ',
-              children: [
-                TextSpan(
-                  text: 'logout',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF0A683A),
-                  ),
-                ),
-                TextSpan(text: '?'),
-              ],
-            ),
-          ),
-          actionsPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 8,
-          ),
-          actions: [
-            OutlinedButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-              },
-              style: OutlinedButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              ),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton.icon(
-              onPressed: () async {
-                Navigator.pop(dialogContext);
-                await signOut();
-              },
-              icon: const Icon(Icons.exit_to_app),
-              label: const Text('Logout'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0A683A),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
   }
 
   Future<void> _pickImage(ImageSource source) async {
@@ -1299,7 +1295,7 @@ class MyHomePageState extends State<MyHomePage> {
                                   bool hasPermissions =
                                       await _checkAndRequestPermissions();
                                   if (hasPermissions) {
-                                    Navigator.pushReplacement(
+                                    Navigator.push(
                                       context,
                                       MaterialPageRoute(
                                         builder: (_) =>
@@ -1390,7 +1386,7 @@ class MyHomePageState extends State<MyHomePage> {
                         child: GestureDetector(
                           onTap: _user != null && _isLoggedIn
                               ? () {
-                                  Navigator.pushReplacement(
+                                  Navigator.push(
                                     context,
                                     MaterialPageRoute(
                                       builder: (_) =>
