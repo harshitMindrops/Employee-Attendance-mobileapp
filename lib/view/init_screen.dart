@@ -1,17 +1,14 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 import 'package:fluttertoast/fluttertoast.dart';
-import 'package:lottie/lottie.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:google_fonts/google_fonts.dart'; // For custom fonts
 import 'package:salomon_bottom_bar/salomon_bottom_bar.dart'; // For a modern bottom nav bar
-import 'package:animated_text_kit/animated_text_kit.dart';
 import '../service/app_version_service.dart';
 import '../service/Tracking Service.dart';
 import '../service/update_resume_checker.dart';
@@ -65,8 +62,9 @@ class _bottomNavBarState extends State<bottomNavBar>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _setupPages(); // Immediately populate default pages so screen transitions seamlessly
     _initialize();
-    _selectedIndex = widget.selectedIndex!;
+    _selectedIndex = widget.selectedIndex ?? 0;
     _user = widget.user;
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -518,53 +516,16 @@ class _bottomNavBarState extends State<bottomNavBar>
   Widget build(BuildContext context) {
     String appBarTitle = _getAppBarTitle();
 
-    // Show loading until both _isLoading is false and _pages is not empty
-    if (_isLoading || _pages.isEmpty) {
-      return Container(
-        decoration: BoxDecoration(color: Colors.greenAccent),
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedContainer(
-                duration: Duration(milliseconds: 1000),
-                child: Lottie.asset(
-                  "assets/anims/Animation - 1744483275523.json",
-                  repeat: true,
-                  width: 200,
-                  height: 200,
-                ),
-              ),
-              SizedBox(height: 24),
-              AnimatedTextKit(
-                animatedTexts: [
-                  TypewriterAnimatedText(
-                    'Loading and processing user data...',
-                    textStyle: GoogleFonts.poppins(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w500,
-                      decoration: TextDecoration.none,
-                      shadows: [
-                        Shadow(
-                          blurRadius: 10.0,
-                          color: Colors.black.withOpacity(0.3),
-                          offset: Offset(2, 2),
-                        ),
-                      ],
-                    ),
-                    speed: Duration(milliseconds: 100),
-                  ),
-                ],
-                repeatForever: true,
-              ),
-            ],
-          ),
+    if (_pages.isEmpty) {
+      return const Scaffold(
+        backgroundColor: Color(0xFFF6FAF7),
+        body: Center(
+          child: CircularProgressIndicator(color: Color(0xFF0A683A)),
         ),
       );
     }
 
-    // Show main screen when loading is done and pages are ready
+    // Show main screen
     return SafeArea(
       child: Scaffold(
         backgroundColor: backgroundColor,
@@ -679,125 +640,204 @@ class _bottomNavBarState extends State<bottomNavBar>
   Widget _buildDrawer() {
     return Drawer(
       backgroundColor: Colors.white,
-      child: Container(
-        child: Column(
-          children: [
-            SizedBox(height: 30),
-            // Top Logo Section
-            Container(
-              padding: EdgeInsets.all(16.0),
+      child: Column(
+        children: [
+          // Modern Gradient Header
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.only(top: 48, bottom: 24, left: 20, right: 20),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xFF0D7A46),
+                  Color(0xFF0A683A),
+                  Color(0xFF064D2A),
+                ],
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white,
+                      ),
+                      child: CircleAvatar(
+                        radius: 28,
+                        backgroundColor: const Color(0xFFE8F5E9),
+                        child: _avatarImage(56),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _userName ?? 'Employee',
+                            style: GoogleFonts.poppins(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _userPhone ?? '',
+                            style: GoogleFonts.poppins(
+                              fontSize: 12,
+                              color: Colors.white.withValues(alpha: 0.85),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                // Chips for Role & Site
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.badge_outlined, size: 13, color: Colors.white),
+                          const SizedBox(width: 5),
+                          Text(
+                            _userRole ?? 'Employee',
+                            style: GoogleFonts.poppins(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_userSiteName != null && _userSiteName!.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.location_on_outlined, size: 13, color: Colors.white),
+                            const SizedBox(width: 5),
+                            Text(
+                              _userSiteName!,
+                              style: GoogleFonts.poppins(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const Spacer(),
+
+          // App Logo & Powered by Mindrops Section (Bottom, just above Logout)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF6FAF7),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2EFE7)),
+              ),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Image.asset(
-                    'assets/images/Mdjks.jpeg', // Replace with the actual logo path from the image
-                    height: 80,
-                    width: 80,
+                    'assets/images/Mdjks.jpeg',
+                    height: 50,
+                    fit: BoxFit.contain,
                   ),
-                  SizedBox(height: 8),
+                  const SizedBox(height: 10),
+                  Divider(height: 1, color: Colors.grey.shade300),
+                  const SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        "Powered by",
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.grey[600],
+                        "Powered by ",
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          color: Colors.grey.shade600,
                         ),
                       ),
-                      SizedBox(width: 8),
                       Image.asset(
-                        'assets/images/mindrops_logo.png', // Replace with the actual logo path from the image
-                        height: 80,
-                        width: 80,
+                        'assets/images/mindrops_logo.png',
+                        height: 20,
+                        fit: BoxFit.contain,
                       ),
                     ],
                   ),
                 ],
               ),
             ),
+          ),
 
-            // Spacer to push content to the bottom
-            Expanded(child: SizedBox()),
+          const SizedBox(height: 12),
 
-            // User Profile Section
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Card(
-                color: Colors.white.withOpacity(0.95),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                elevation: 2,
-                child: ListTile(
-                  leading: CircleAvatar(
-                    radius: 30,
-                    backgroundColor: Colors.white,
-                    child: _avatarImage(72),
-                  ),
-                  title: Text(
-                    _userName ?? 'Loading...',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.black87,
-                    ),
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _userPhone ?? 'Loading...',
-                        style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                      ),
-                      Text(
-                        'site: ${_userSiteName}',
-                        style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                      ),
-                      Text(
-                        'role: ${_userRole}',
-                        style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // Logout Button
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: ElevatedButton(
+          // Logout Button
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton.icon(
                 onPressed: () {
+                  Navigator.pop(context); // Close drawer first
                   _showLogoutDialog();
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Color(0xFF0A683A),
+                  backgroundColor: const Color(0xFFFFF0F0),
+                  foregroundColor: const Color(0xFFD32F2F),
+                  elevation: 0,
+                  side: const BorderSide(color: Color(0xFFFFCDD2), width: 1),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  minimumSize: Size(double.infinity, 50),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.logout, color: Colors.white),
-                    SizedBox(width: 8),
-                    Text(
-                      'Logout',
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: Colors.white,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
+                icon: const Icon(Icons.logout_rounded, size: 20, color: Color(0xFFD32F2F)),
+                label: Text(
+                  'Logout',
+                  style: GoogleFonts.poppins(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFFD32F2F),
+                  ),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

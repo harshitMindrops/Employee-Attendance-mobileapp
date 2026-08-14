@@ -17,6 +17,7 @@ import '../../service/App_setting.dart';
 import '../../service/Tracking Service.dart';
 import '../../service/api_service.dart';
 import '../../service/db_service.dart';
+import '../../service/face_enrollment_service.dart';
 import '../init_screen.dart';
 
 class FaceRecognitionClockIn extends StatefulWidget {
@@ -83,6 +84,14 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
       photoUrl = person?.photo ?? widget.user.photo;
     }
 
+    // Pre-warm the FaceEnrollmentService gallery so that SharedPreferences is
+    // fully flushed BEFORE FlutterFaceLiveness mounts its own FaceIdentityService
+    // instance. Without this await, there is a race condition: ensureUserFaceEnrolled
+    // writes to SharedPreferences while the liveness widget is already running
+    // (unawaited initialize()), causing "face not registered" on first login
+    // even though enrollment actually succeeded.
+    await FaceEnrollmentService.getIdentityService();
+
     // Legacy face data (templates blob) is not compatible with the new face_id flow.
     if (mounted) {
       setState(() {
@@ -107,7 +116,9 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
     if (_recognized || _isSubmitting) return;
 
     final faceId = result.faceId;
-    print('FlutterFaceLiveness success! Session: ${result.sessionId}, FaceId: $faceId, matchScore: ${result.faceMatchScore}');
+    print(
+      'FlutterFaceLiveness success! Session: ${result.sessionId}, FaceId: $faceId, matchScore: ${result.faceMatchScore}',
+    );
 
     if (_userStoredFaceId == null || _userStoredFaceId!.isEmpty) {
       _handleLivenessFailed(
@@ -157,7 +168,9 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
 
   void _loadPermission() async {
     final prefs = await SharedPreferences.getInstance();
-    List<String>? localPermissions = prefs.getStringList('user_app_permissions');
+    List<String>? localPermissions = prefs.getStringList(
+      'user_app_permissions',
+    );
     final String? role = prefs.getString('role');
 
     int? selectedIndex;
@@ -218,9 +231,10 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
 
         if (existingClockIn != null) {
           Fluttertoast.showToast(
-            msg: existingClockOut == null
-                ? "You are already clocked in! Please clock out first."
-                : "You have already completed today's attendance.",
+            msg:
+                existingClockOut == null
+                    ? "You are already clocked in! Please clock out first."
+                    : "You have already completed today's attendance.",
             toastLength: Toast.LENGTH_LONG,
             gravity: ToastGravity.BOTTOM,
             backgroundColor: Colors.red,
@@ -398,29 +412,28 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
   // photo, plus the cosine-similarity match score as a percentage.
   Widget _buildMatchComparison() {
     final scanned = _capturedImageJpeg;
-    final stored  = _storedFaceJpg;
+    final stored = _storedFaceJpg;
     final photoUrl = _storedPhotoUrl;
     if (scanned == null && stored == null && photoUrl == null) {
       return const SizedBox.shrink();
     }
 
     Widget photoTile(String label, Widget child) => Column(
-          children: [
-            Container(
-              width: 100,
-              height: 100,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey[700]!),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: child,
-            ),
-            const SizedBox(height: 6),
-            Text(label,
-                style: TextStyle(fontSize: 12, color: Colors.grey[400])),
-          ],
-        );
+      children: [
+        Container(
+          width: 100,
+          height: 100,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.grey[700]!),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: child,
+        ),
+        const SizedBox(height: 6),
+        Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[400])),
+      ],
+    );
 
     Widget photoOrPlaceholder(Uint8List? bytes, String? url) {
       if (bytes != null && bytes.isNotEmpty) {
@@ -430,17 +443,19 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
         return CachedNetworkImage(
           imageUrl: url,
           fit: BoxFit.cover,
-          placeholder: (context, url) => const Center(
-            child: SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-          ),
-          errorWidget: (context, url, error) => Container(
-            color: Colors.grey[850],
-            child: const Icon(Icons.person, color: Colors.grey, size: 40),
-          ),
+          placeholder:
+              (context, url) => const Center(
+                child: SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+          errorWidget:
+              (context, url, error) => Container(
+                color: Colors.grey[850],
+                child: const Icon(Icons.person, color: Colors.grey, size: 40),
+              ),
         );
       }
       return Container(
@@ -467,7 +482,7 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
           )
         else if (_matchScore != null)
           Text(
-            '${(_matchScore! * 100).toStringAsFixed(1)}% matched',
+            '${(_matchScore! * 100).toStringAsFixed(2)}% matched',
             style: const TextStyle(
               color: Colors.greenAccent,
               fontSize: 16,
@@ -488,152 +503,205 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
         }
       },
       child: Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        leading: IconButton(
-          onPressed: _goBackToAttendance,
-          icon: const Icon(Icons.cancel_outlined, color: Colors.white),
-        ),
-        title: const Text(
-          'Face Recognition - Clock In',
-          style: TextStyle(color: Colors.white, fontSize: 16),
-        ),
-        toolbarHeight: 70,
-        centerTitle: true,
         backgroundColor: Colors.black,
-        elevation: 0,
-      ),
-      body: Stack(
-        children: [
-          // 1. FlutterFaceLiveness Component
-          // Wait for _userStoredFaceId to resolve before mounting the SDK
-          // widget — its FaceIdMode is fixed at construction time, so
-          // building this before the DB lookup completes would silently
-          // pick the wrong mode for a returning employee.
-          if (!_recognized && _loadingFaceId)
-            const Center(
-              child: CircularProgressIndicator(color: Colors.white),
-            ),
-          if (!_recognized && !_loadingFaceId)
-            FlutterFaceLiveness(
-              actions: const [LivenessAction.blink],
-              config: LivenessConfig(
-                enableFaceId: true,
-                faceIdMode: FaceIdMode.verificationOnly,
-                faceIdSimilarityThreshold: 0.78,
-                enableAntiSpoof: true,
-                enableVideoReplayDetection: false,
-                videoReplayThreshold: 0.15,
-                themeMode: ThemeMode.dark,
-                showDebugOverlay: false,
+        appBar: AppBar(
+          leading: IconButton(
+            onPressed: _goBackToAttendance,
+            icon: const Icon(Icons.cancel_outlined, color: Colors.white),
+          ),
+          title: const Text(
+            'Face Recognition - Clock In',
+            style: TextStyle(color: Colors.white, fontSize: 16),
+          ),
+          toolbarHeight: 70,
+          centerTitle: true,
+          backgroundColor: Colors.black,
+          elevation: 0,
+        ),
+        body: Stack(
+          children: [
+            // 1. FlutterFaceLiveness Component
+            // Wait for _userStoredFaceId to resolve before mounting the SDK
+            // widget — its FaceIdMode is fixed at construction time, so
+            // building this before the DB lookup completes would silently
+            // pick the wrong mode for a returning employee.
+            if (!_recognized && _loadingFaceId)
+              const Center(
+                child: CircularProgressIndicator(color: Colors.white),
               ),
-              onSuccess: _handleLivenessSuccess,
-              onFailed: _handleLivenessFailed,
-            ),
+            if (!_recognized && !_loadingFaceId)
+              FlutterFaceLiveness(
+                actions: const [LivenessAction.blink],
+                config: LivenessConfig(
+                  enableFaceId: true,
+                  faceIdMode: FaceIdMode.verificationOnly,
+                  faceIdSimilarityThreshold: 0.78,
+                  enableAntiSpoof: true,
+                  enableVideoReplayDetection: false,
+                  videoReplayThreshold: 0.15,
+                  themeMode: ThemeMode.dark,
+                  showDebugOverlay: false,
+                ),
+                onSuccess: _handleLivenessSuccess,
+                onFailed: _handleLivenessFailed,
+              ),
 
-          // 2. Recognition Confirmation Overlay
-          if (_recognized)
-            Container(
-              width: double.infinity,
-              height: double.infinity,
-              color: Colors.black,
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20.0),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      const SizedBox(height: 50),
-                      Container(
-                        padding: const EdgeInsets.all(16.0),
-                        decoration: const BoxDecoration(
-                          color: Colors.green,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.check,
-                          color: Colors.white,
-                          size: 48,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Text(
-                        widget.user.name,
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _clockTime.isNotEmpty
-                            ? _clockTime
-                            : "Clocked In: --:--:--",
-                        style: TextStyle(
-                          fontSize: 18,
-                          color: Colors.grey[400],
-                        ),
-                      ),
-                      const SizedBox(height: 30),
-                      _buildMatchComparison(),
-                      const SizedBox(height: 30),
-                      if (_apiError != null) ...[
+            // 2. Recognition Confirmation Overlay
+            if (_recognized)
+              Container(
+                width: double.infinity,
+                height: double.infinity,
+                color: Colors.black,
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20.0),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        const SizedBox(height: 50),
                         Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.red.withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.redAccent),
+                          padding: const EdgeInsets.all(16.0),
+                          decoration: const BoxDecoration(
+                            color: Colors.green,
+                            shape: BoxShape.circle,
                           ),
-                          child: Text(
-                            _apiError!,
-                            style: const TextStyle(
-                              color: Colors.redAccent,
-                              fontSize: 14,
-                            ),
-                            textAlign: TextAlign.center,
+                          child: const Icon(
+                            Icons.check,
+                            color: Colors.white,
+                            size: 48,
                           ),
                         ),
-                        const SizedBox(height: 16),
-                      ],
-
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          ElevatedButton(
-                            onPressed: _isSubmitting ? null : _handleRetake,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.grey[800],
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 24,
-                                vertical: 12,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12.0),
-                              ),
+                        const SizedBox(height: 20),
+                        Text(
+                          widget.user.name,
+                          style: const TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _clockTime.isNotEmpty
+                              ? _clockTime
+                              : "Clocked In: --:--:--",
+                          style: TextStyle(
+                            fontSize: 18,
+                            color: Colors.grey[400],
+                          ),
+                        ),
+                        const SizedBox(height: 30),
+                        _buildMatchComparison(),
+                        const SizedBox(height: 30),
+                        if (_apiError != null) ...[
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.red.withOpacity(0.15),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Colors.redAccent),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: const [
-                                Icon(Icons.refresh),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Retake',
-                                  style: TextStyle(fontSize: 16),
-                                ),
-                              ],
+                            child: Text(
+                              _apiError!,
+                              style: const TextStyle(
+                                color: Colors.redAccent,
+                                fontSize: 14,
+                              ),
+                              textAlign: TextAlign.center,
                             ),
                           ),
-                          ElevatedButton(
-                            onPressed: _isSubmitting ? null : _handleConfirm,
+                          const SizedBox(height: 16),
+                        ],
+
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            ElevatedButton(
+                              onPressed: _isSubmitting ? null : _handleRetake,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.grey[800],
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 24,
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12.0),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: const [
+                                  Icon(Icons.refresh),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Retake',
+                                    style: TextStyle(fontSize: 16),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            ElevatedButton(
+                              onPressed: _isSubmitting ? null : _handleConfirm,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF0A683A),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 28,
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12.0),
+                                ),
+                              ),
+                              child:
+                                  _isSubmitting
+                                      ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: const [
+                                          SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              color: Colors.white,
+                                              strokeWidth: 2,
+                                            ),
+                                          ),
+                                          SizedBox(width: 8),
+                                          Text('Processing...'),
+                                        ],
+                                      )
+                                      : Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: const [
+                                          Icon(
+                                            Icons.check,
+                                            color: Colors.white,
+                                          ),
+                                          SizedBox(width: 8),
+                                          Text(
+                                            'Confirm',
+                                            style: TextStyle(
+                                              fontSize: 16,
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                            ),
+                          ],
+                        ),
+                        if (_apiError != null) ...[
+                          const SizedBox(height: 16),
+                          ElevatedButton.icon(
+                            onPressed: _isSubmitting ? null : _handleRetry,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF0A683A),
+                              backgroundColor: Colors.orange[800],
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 28,
@@ -643,71 +711,22 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
                                 borderRadius: BorderRadius.circular(12.0),
                               ),
                             ),
-                            child: _isSubmitting
-                                ? Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: const [
-                                      SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          color: Colors.white,
-                                          strokeWidth: 2,
-                                        ),
-                                      ),
-                                      SizedBox(width: 8),
-                                      Text('Processing...'),
-                                    ],
-                                  )
-                                : Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: const [
-                                      Icon(Icons.check, color: Colors.white),
-                                      SizedBox(width: 8),
-                                      Text(
-                                        'Confirm',
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text(
+                              'Retry',
+                              style: TextStyle(fontSize: 16),
+                            ),
                           ),
                         ],
-                      ),
-                      if (_apiError != null) ...[
-                        const SizedBox(height: 16),
-                        ElevatedButton.icon(
-                          onPressed: _isSubmitting ? null : _handleRetry,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.orange[800],
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 28,
-                              vertical: 12,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12.0),
-                            ),
-                          ),
-                          icon: const Icon(Icons.refresh),
-                          label: const Text(
-                            'Retry',
-                            style: TextStyle(fontSize: 16),
-                          ),
-                        ),
+                        const SizedBox(height: 30),
                       ],
-                      const SizedBox(height: 30),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
-    ),
     );
   }
 }

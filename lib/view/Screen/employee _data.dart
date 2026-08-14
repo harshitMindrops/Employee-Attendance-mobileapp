@@ -6,6 +6,7 @@ import 'package:attendance_app/utils/api_error_helper.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,8 +28,9 @@ class EmployeeData extends StatefulWidget {
 class _EmployeeDataState extends State<EmployeeData> {
   late Future<List<dynamic>> _futureData;
   final ImagePicker _picker = ImagePicker();
+  final TextEditingController _searchController = TextEditingController();
   bool _isUploading = false;
-  String _searchQuery = ''; // For search functionality
+  String _searchQuery = '';
   final DbService _dbService = DbService();
 
   @override
@@ -37,7 +39,12 @@ class _EmployeeDataState extends State<EmployeeData> {
     _fetchData();
   }
 
-  // Fetch employee data from API
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   Future<void> _fetchData() async {
     setState(() {
       _futureData = ApiService().fetchData();
@@ -74,72 +81,125 @@ class _EmployeeDataState extends State<EmployeeData> {
 
   String _emptyListMessage() {
     if (_searchQuery.isNotEmpty) {
-      return 'No employee found';
+      return 'No employee matching "$_searchQuery"';
     }
-    return 'All employees have photos uploaded';
+    return 'All employees have photos uploaded!';
   }
 
   Widget _buildEmployeeAvatar(Map<String, dynamic> item) {
     final photoUrl = item['photo']?.toString();
+    final name = (item['name']?.toString() ?? 'E').trim();
+    final initial = name.isNotEmpty ? name[0].toUpperCase() : 'E';
+
     if (_hasPhoto(item) && photoUrl != null) {
-      return CircleAvatar(
-        radius: 30,
-        backgroundColor: Colors.grey[300],
+      return Container(
+        width: 52,
+        height: 52,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: const Color(0xFF0A683A), width: 1.5),
+        ),
         child: ClipOval(
           child: CachedNetworkImage(
             imageUrl: photoUrl,
-            width: 60,
-            height: 60,
+            width: 52,
+            height: 52,
             fit: BoxFit.cover,
-            placeholder:
-                (context, url) => const SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+            placeholder: (context, url) => Container(
+              color: const Color(0xFFE8F5E9),
+              child: const Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF0A683A)),
                 ),
-            errorWidget:
-                (context, url, error) =>
-                    const Icon(Icons.person, size: 30, color: Colors.white),
+              ),
+            ),
+            errorWidget: (context, url, error) => _buildInitialsAvatar(initial),
           ),
         ),
       );
     }
 
-    return CircleAvatar(
-      radius: 30,
-      backgroundColor: Colors.grey[300],
-      child: const Icon(Icons.person, size: 30, color: Colors.white),
+    return _buildInitialsAvatar(initial);
+  }
+
+  Widget _buildInitialsAvatar(String initial) {
+    return Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: const Color(0xFFE8F5E9),
+        border: Border.all(color: const Color(0xFFDDECE3), width: 1.5),
+      ),
+      child: Center(
+        child: Text(
+          initial,
+          style: GoogleFonts.poppins(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: const Color(0xFF0A683A),
+          ),
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: Scaffold(
-        body: Column(
+    return Scaffold(
+      backgroundColor: const Color(0xFFF6FAF7),
+      body: SafeArea(
+        child: Column(
           children: [
-            // Search bar for advanced UI
+            // Search & Filter Header
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: TextField(
-                decoration: InputDecoration(
-                  hintText: 'Search by name or phone...',
-                  prefixIcon: const Icon(Icons.search),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  filled: true,
-                  fillColor: Colors.grey[200],
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
                 ),
-                onChanged: (value) {
-                  setState(() {
-                    _searchQuery = value.toLowerCase();
-                  });
-                },
+                child: TextField(
+                  controller: _searchController,
+                  style: GoogleFonts.poppins(fontSize: 14, color: const Color(0xFF1B2E23)),
+                  decoration: InputDecoration(
+                    hintText: 'Search by employee name or phone...',
+                    hintStyle: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF9EAEA5)),
+                    prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF0A683A), size: 22),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear_rounded, size: 18, color: Colors.grey),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  ),
+                  onChanged: (value) {
+                    setState(() {
+                      _searchQuery = value.toLowerCase().trim();
+                    });
+                  },
+                ),
               ),
             ),
+
+            // Employee List Content
             Expanded(
               child: RefreshIndicator(
+                color: const Color(0xFF0A683A),
                 onRefresh: _fetchData,
                 child: FutureBuilder<List<dynamic>>(
                   future: _futureData,
@@ -149,26 +209,10 @@ class _EmployeeDataState extends State<EmployeeData> {
                     } else if (snapshot.hasError) {
                       return _buildErrorWidget(snapshot.error);
                     } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                      return Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.search_off,
-                              size: 64,
-                              color: Colors.grey,
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              _emptyListMessage(),
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                        ),
+                      return _buildEmptyState(
+                        icon: Icons.people_outline_rounded,
+                        title: "No Employees Found",
+                        subtitle: "No employee records exist yet on this site.",
                       );
                     } else {
                       final employeesNeedingSetup = _filterEmployeesNeedingSetup(
@@ -176,78 +220,149 @@ class _EmployeeDataState extends State<EmployeeData> {
                       );
 
                       if (employeesNeedingSetup.isEmpty) {
-                        return Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const SizedBox(height: 16),
-                              Text(
-                                _emptyListMessage(),
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                          ),
+                        return _buildEmptyState(
+                          icon: Icons.check_circle_outline_rounded,
+                          title: _searchQuery.isNotEmpty ? "No Results" : "All Faces Enrolled! 🎉",
+                          subtitle: _emptyListMessage(),
                         );
                       }
 
                       return ListView.builder(
-                        padding: const EdgeInsets.all(10),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                         itemCount: employeesNeedingSetup.length,
                         itemBuilder: (context, index) {
                           var item = employeesNeedingSetup[index];
-                          return Card(
-                            elevation: 4,
-                            margin: const EdgeInsets.symmetric(
-                              vertical: 8,
-                              horizontal: 10,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: ListTile(
-                              contentPadding: const EdgeInsets.all(12),
-                              leading: _buildEmployeeAvatar(item),
-                              title: Text(
-                                item['name'] ?? 'No Name',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                  ),
+                          final name = item['name'] ?? 'Unknown Name';
+                          final phone = item['phone'] ?? 'No phone number';
+                          final role = item['role'] ?? 'EMPLOYEE';
+
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.03),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                              border: Border.all(
+                                color: const Color(0xFFE8F2EC),
+                                width: 1,
                               ),
-                              subtitle: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(item['phone'] ?? 'No phone number'),
-                                  if (item['role'] != null)
-                                    Text(
-                                      'Role: ${item['role']}',
-                                      style: TextStyle(color: Colors.grey[600]),
-                                    ),
-                                  const Padding(
-                                    padding: EdgeInsets.only(top: 4),
-                                    child: Text(
-                                      'Photo missing',
-                                      style: TextStyle(
-                                        color: Colors.redAccent,
-                                        fontWeight: FontWeight.w500,
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(16),
+                                onTap: _isUploading ? null : () => _openCameraForEmployee(item),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Row(
+                                    children: [
+                                      _buildEmployeeAvatar(item),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              name,
+                                              style: GoogleFonts.poppins(
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 15,
+                                                color: const Color(0xFF1B2E23),
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Row(
+                                              children: [
+                                                const Icon(
+                                                  Icons.phone_outlined,
+                                                  size: 13,
+                                                  color: Color(0xFF8A9E93),
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  phone,
+                                                  style: GoogleFonts.poppins(
+                                                    fontSize: 12,
+                                                    color: const Color(0xFF6B7F74),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 6),
+                                            // Badges row
+                                            Row(
+                                              children: [
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 2,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFFFFF3E0),
+                                                    borderRadius: BorderRadius.circular(6),
+                                                    border: Border.all(
+                                                      color: const Color(0xFFFFE0B2),
+                                                    ),
+                                                  ),
+                                                  child: Text(
+                                                    'Photo Missing',
+                                                    style: GoogleFonts.poppins(
+                                                      fontSize: 10,
+                                                      fontWeight: FontWeight.w600,
+                                                      color: const Color(0xFFE65100),
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 2,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFFF3F8F5),
+                                                    borderRadius: BorderRadius.circular(6),
+                                                  ),
+                                                  child: Text(
+                                                    role,
+                                                    style: GoogleFonts.poppins(
+                                                      fontSize: 10,
+                                                      fontWeight: FontWeight.w500,
+                                                      color: const Color(0xFF4A6356),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
                                       ),
-                                    ),
+                                      // Action button
+                                      Container(
+                                        width: 44,
+                                        height: 44,
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF0A683A).withValues(alpha: 0.1),
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        child: const Icon(
+                                          Icons.add_a_photo_rounded,
+                                          color: Color(0xFF0A683A),
+                                          size: 20,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ],
+                                ),
                               ),
-                              trailing: const Icon(
-                                Icons.camera_alt,
-                                color: Colors.blue,
-                                size: 28,
-                              ),
-                              onTap:
-                                  _isUploading
-                                      ? null
-                                      : () => _openCameraForEmployee(item),
                             ),
                           );
                         },
@@ -263,46 +378,121 @@ class _EmployeeDataState extends State<EmployeeData> {
     );
   }
 
-  // Build shimmer effect for loading state
+  Widget _buildEmptyState({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF0A683A).withValues(alpha: 0.08),
+              ),
+              child: Icon(icon, size: 40, color: const Color(0xFF0A683A)),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              title,
+              style: GoogleFonts.poppins(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFF1B2E23),
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              subtitle,
+              style: GoogleFonts.poppins(
+                fontSize: 13,
+                color: const Color(0xFF6B7F74),
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Modern Shimmer Skeleton Loading
   Widget _buildShimmerList() {
     return ListView.builder(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       itemCount: 6,
       itemBuilder: (context, index) {
-        return Card(
-          elevation: 2,
-          margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+        return Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE8F2EC)),
           ),
-          child: ListTile(
-            contentPadding: const EdgeInsets.all(12),
-            leading: Shimmer.fromColors(
-              baseColor: Colors.grey[300]!,
-              highlightColor: Colors.grey[100]!,
-              child: CircleAvatar(radius: 30, backgroundColor: Colors.white),
-            ),
-            title: Shimmer.fromColors(
-              baseColor: Colors.grey[300]!,
-              highlightColor: Colors.grey[100]!,
-              child: Container(width: 150, height: 14, color: Colors.white),
-            ),
-            subtitle: Shimmer.fromColors(
-              baseColor: Colors.grey[300]!,
-              highlightColor: Colors.grey[100]!,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(width: 100, height: 10, color: Colors.white),
-                  const SizedBox(height: 4),
-                  Container(width: 80, height: 10, color: Colors.white),
-                ],
-              ),
-            ),
-            trailing: Shimmer.fromColors(
-              baseColor: Colors.grey[300]!,
-              highlightColor: Colors.grey[100]!,
-              child: const Icon(Icons.camera_alt, size: 28),
+          child: Shimmer.fromColors(
+            baseColor: Colors.grey.shade200,
+            highlightColor: Colors.grey.shade50,
+            child: Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 140,
+                        height: 14,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        width: 90,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        width: 75,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ],
             ),
           ),
         );
@@ -310,52 +500,61 @@ class _EmployeeDataState extends State<EmployeeData> {
     );
   }
 
-  // Build error widget for different error types
   Widget _buildErrorWidget(Object? error) {
     String errorMessage = 'Something went wrong. Please try again.';
-    IconData errorIcon = Icons.error_outline;
-    Color iconColor = Colors.red;
+    IconData errorIcon = Icons.error_outline_rounded;
 
     if (error.toString().contains('SocketException') ||
         error.toString().contains('Failed host lookup')) {
       errorMessage = 'No Internet Connection';
-      errorIcon = Icons.signal_wifi_off;
-      iconColor = Colors.grey;
+      errorIcon = Icons.wifi_off_rounded;
     }
 
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(errorIcon, size: 64, color: iconColor),
-          const SizedBox(height: 16),
-          Text(
-            errorMessage,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            textAlign: TextAlign.center,
-          ),
-          if (errorMessage == 'No Internet Connection') ...[
-            const SizedBox(height: 8),
-            const Text('Please check your connection and try again.'),
-          ],
-          const SizedBox(height: 24),
-          ElevatedButton.icon(
-            onPressed: _fetchData,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Retry'),
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.all(32.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 76,
+              height: 76,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0xFFFFEBEE),
+              ),
+              child: Icon(errorIcon, size: 38, color: const Color(0xFFD32F2F)),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              errorMessage,
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF1B2E23),
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton.icon(
+              onPressed: _fetchData,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: Text('Retry', style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0A683A),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  // Open camera to capture employee photo
   Future<void> _openCameraForEmployee(Map<String, dynamic> employee) async {
     try {
       final XFile? imageFile = await _picker.pickImage(
@@ -371,16 +570,21 @@ class _EmployeeDataState extends State<EmployeeData> {
     } catch (e) {
       debugPrint('Camera error: $e');
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(
-          SnackBar(content: Text(userFriendlyApiError(e))),
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              userFriendlyApiError(e),
+              style: GoogleFonts.poppins(fontSize: 13),
+            ),
+            backgroundColor: const Color(0xFFD32F2F),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
         );
       }
     }
   }
 
-  // Show dialog to preview captured image
   Future<void> _showImagePreviewDialog(
     Map<String, dynamic> employee,
     File imageFile,
@@ -392,26 +596,30 @@ class _EmployeeDataState extends State<EmployeeData> {
       builder: (BuildContext context) {
         return AlertDialog(
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(20),
           ),
-          title: const Text('Preview Image'),
+          title: Text(
+            'Confirm Photo',
+            style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 17),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               ClipRRect(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(14),
                 child: Image.file(
                   imageFile,
-                  height: 200,
+                  height: 220,
+                  width: double.infinity,
                   fit: BoxFit.cover,
-                  errorBuilder:
-                      (context, error, stackTrace) =>
-                          const Text('Error loading image'),
+                  errorBuilder: (context, error, stackTrace) =>
+                      const Text('Error loading preview'),
                 ),
               ),
               const SizedBox(height: 16),
               Text(
-                'Upload this photo for ${employee['name'] ?? 'Employee'}?',
+                'Enroll this face for ${employee['name'] ?? 'Employee'}?',
+                style: GoogleFonts.poppins(fontSize: 14, color: Colors.black87),
                 textAlign: TextAlign.center,
               ),
             ],
@@ -419,17 +627,24 @@ class _EmployeeDataState extends State<EmployeeData> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
+              child: Text(
+                'Cancel',
+                style: GoogleFonts.poppins(color: Colors.grey.shade700),
+              ),
             ),
             ElevatedButton(
-              onPressed:
-                  _isUploading
-                      ? null
-                      : () async {
-                        Navigator.of(context).pop();
-                        await _uploadImage(employee, imageFile);
-                      },
-              child: const Text('Upload'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0A683A),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: _isUploading
+                  ? null
+                  : () async {
+                      Navigator.of(context).pop();
+                      await _uploadImage(employee, imageFile);
+                    },
+              child: Text('Upload & Enroll', style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
             ),
           ],
         );
@@ -437,23 +652,27 @@ class _EmployeeDataState extends State<EmployeeData> {
     );
   }
 
-  // Upload image to server and process face features
   Future<void> _uploadImage(
     Map<String, dynamic> employee,
     File imageFile,
   ) async {
     if (!mounted) return;
 
-    // Show loading dialog
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => const AlertDialog(
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         content: Row(
           children: [
-            CircularProgressIndicator(),
-            SizedBox(width: 20),
-            Expanded(child: Text('Uploading photo and saving face data...')),
+            const CircularProgressIndicator(color: Color(0xFF0A683A)),
+            const SizedBox(width: 20),
+            Expanded(
+              child: Text(
+                'Uploading photo & syncing face data...',
+                style: GoogleFonts.poppins(fontSize: 13),
+              ),
+            ),
           ],
         ),
       ),
@@ -475,8 +694,6 @@ class _EmployeeDataState extends State<EmployeeData> {
       if (!await imageFile.exists()) {
         throw Exception('Image file does not exist');
       }
-
-      debugPrint('Starting image upload for employee ID: ${employee['id']}');
 
       final uri = Uri.parse(
         '${EnvConfig.apiBaseUrl}/user/${employee['id']}',
@@ -510,12 +727,8 @@ class _EmployeeDataState extends State<EmployeeData> {
         ),
       );
 
-      debugPrint('Sending multipart request with face_id: $employeeId...');
       final response = await request.send().timeout(kUploadTimeout);
       final responseBody = await response.stream.bytesToString();
-
-      debugPrint('Response status: ${response.statusCode}');
-      debugPrint('Response body: $responseBody');
 
       if (response.statusCode == 200) {
         final responseData = jsonDecode(responseBody);
@@ -526,7 +739,6 @@ class _EmployeeDataState extends State<EmployeeData> {
         if (photoUrl != null) {
           uploadedImageBytes = await imageFile.readAsBytes();
 
-          // Save to SQLite
           final person = EmployeeModel(
             name: employee['name']?.toString() ?? 'Unknown',
             faceJpg: uploadedImageBytes,
@@ -548,21 +760,19 @@ class _EmployeeDataState extends State<EmployeeData> {
             await _dbService.insertPerson(person, isSynced: true);
           }
 
-          // Enroll in gallery
           enrollResult = await FaceEnrollmentService.enrollFromBytes(
             imageBytes: uploadedImageBytes,
             faceId:     faceId,
           );
 
           Fluttertoast.showToast(
-            msg: 'Photo and face ID saved successfully!',
+            msg: 'Photo and face data saved successfully!',
             toastLength: Toast.LENGTH_LONG,
             gravity: ToastGravity.BOTTOM,
-            backgroundColor: Colors.green,
+            backgroundColor: const Color(0xFF0A683A),
             textColor: Colors.white,
           );
 
-          // Refresh data in background
           _fetchData();
           await AuthService().fetchAppPermission();
         } else {
@@ -574,23 +784,24 @@ class _EmployeeDataState extends State<EmployeeData> {
         );
       }
     } catch (e, stackTrace) {
-      debugPrint('Upload error: $e');
-      debugPrint('Stack trace: $stackTrace');
+      debugPrint('Upload error: $e\n$stackTrace');
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(
-          SnackBar(content: Text(userFriendlyApiError(e))),
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(userFriendlyApiError(e), style: GoogleFonts.poppins(fontSize: 13)),
+            backgroundColor: const Color(0xFFD32F2F),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
         );
       }
     } finally {
       if (mounted) {
-        Navigator.of(context, rootNavigator: true).pop(); // Dismiss loading dialog
+        Navigator.of(context, rootNavigator: true).pop();
         setState(() {
           _isUploading = false;
         });
 
-        // If enrollment had an issue, show warning dialog now that loading dialog is dismissed
         if (enrollResult != null && !enrollResult.success && uploadedImageBytes != null && finalFaceId != null) {
           _showEnrollmentRetryDialog(
             faceId:     finalFaceId,
@@ -602,7 +813,6 @@ class _EmployeeDataState extends State<EmployeeData> {
     }
   }
 
-  /// Shows a dialog when face enrollment fails, with a Retry option.
   void _showEnrollmentRetryDialog({
     required String     faceId,
     required Uint8List  imageBytes,
@@ -612,20 +822,30 @@ class _EmployeeDataState extends State<EmployeeData> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title:   const Text('Face Enrollment Warning'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            const Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 24),
+            const SizedBox(width: 8),
+            Text(
+              'Face Setup Notice',
+              style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 17),
+            ),
+          ],
+        ),
         content: Text(
-          '$message\n\nPhoto was saved but face could not be enrolled locally. '
-          'The employee may need to re-upload their photo.',
+          '$message\n\nPhoto was uploaded to the server but face data could not be saved to this device.',
+          style: GoogleFonts.poppins(fontSize: 13, color: Colors.black87),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Dismiss'),
+            child: Text('Dismiss', style: GoogleFonts.poppins(color: Colors.grey.shade700)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.green[700],
+              backgroundColor: const Color(0xFF0A683A),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             onPressed: () async {
               Navigator.of(ctx).pop();
@@ -638,13 +858,13 @@ class _EmployeeDataState extends State<EmployeeData> {
                   msg: retry.success
                       ? 'Face enrolled successfully!'
                       : retry.errorMessage ?? 'Retry failed.',
-                  backgroundColor: retry.success ? Colors.green : Colors.red,
+                  backgroundColor: retry.success ? const Color(0xFF0A683A) : Colors.red,
                   textColor: Colors.white,
                   gravity: ToastGravity.BOTTOM,
                 );
               }
             },
-            child: const Text('Retry', style: TextStyle(color: Colors.white)),
+            child: Text('Retry', style: GoogleFonts.poppins(color: Colors.white)),
           ),
         ],
       ),

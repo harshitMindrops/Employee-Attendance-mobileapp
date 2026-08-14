@@ -5,6 +5,7 @@ import 'package:attendance_app/view/auth/verify.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:attendance_app/service/update_resume_checker.dart';
 
 class MyPhone extends StatefulWidget {
@@ -15,7 +16,7 @@ class MyPhone extends StatefulWidget {
 }
 
 class _MyPhoneState extends State<MyPhone> with WidgetsBindingObserver {
-  TextEditingController phoneController = TextEditingController();
+  final TextEditingController phoneController = TextEditingController();
   final authService = AuthService();
   bool isLoading = false;
 
@@ -45,7 +46,7 @@ class _MyPhoneState extends State<MyPhone> with WidgetsBindingObserver {
     // Validate phone number: must be 10 digits
     if (phoneNumber.length != 10 ||
         !RegExp(r'^\d{10}$').hasMatch(phoneNumber)) {
-      _showSnackBar("❌ Please enter a valid 10-digit phone number");
+      _showSnackBar("Please enter a valid 10-digit phone number", isError: true);
       return;
     }
 
@@ -54,46 +55,77 @@ class _MyPhoneState extends State<MyPhone> with WidgetsBindingObserver {
     });
     try {
       String responseMessage = await authService.sendPhoneNumber(phoneNumber);
-      _showSnackBar("✅ $responseMessage");
+      _showSnackBar(responseMessage, isError: false);
 
-      // Navigate to OTP verification screen
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => MyVerify(phoneNumber: phoneNumber)),
-      );
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          PageRouteBuilder(
+            pageBuilder: (_, __, ___) => MyVerify(phoneNumber: phoneNumber),
+            transitionsBuilder: (_, animation, __, child) {
+              return SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(1.0, 0.0),
+                  end: Offset.zero,
+                ).animate(CurvedAnimation(
+                  parent: animation,
+                  curve: Curves.easeInOut,
+                )),
+                child: child,
+              );
+            },
+            transitionDuration: const Duration(milliseconds: 300),
+          ),
+        );
+      }
     } catch (e) {
       String errorMessage = "Failed to send OTP";
       String errorString = e.toString();
 
-      // Check if the error contains JSON
       if (errorString.contains("{\"message\":")) {
-        // Extract just the message text from JSON
         try {
-          // Find the text between "message":"" and the closing quote
           int startIndex = errorString.indexOf("\"message\":\"") + 11;
           int endIndex = errorString.indexOf("\"}", startIndex);
           if (endIndex > startIndex) {
             errorMessage = errorString.substring(startIndex, endIndex);
           }
-        } catch (_) {
-          // If parsing fails, use the default message
-        }
+        } catch (_) {}
       }
 
-      _showSnackBar("❌ $errorMessage");
+      _showSnackBar(errorMessage, isError: true);
     } finally {
-      setState(() {
-        isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
     }
   }
 
-  void _showSnackBar(String message) {
+  void _showSnackBar(String message, {required bool isError}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
-        backgroundColor: message.contains("❌") ? Colors.red : Colors.green,
-        duration: Duration(seconds: 2),
+        content: Row(
+          children: [
+            Icon(
+              isError ? Icons.error_outline : Icons.check_circle_outline,
+              color: Colors.white,
+              size: 20,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: GoogleFonts.poppins(fontSize: 13, color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: isError ? const Color(0xFFD32F2F) : const Color(0xFF0A683A),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        margin: const EdgeInsets.all(16),
+        duration: const Duration(seconds: 3),
       ),
     );
   }
@@ -101,68 +133,236 @@ class _MyPhoneState extends State<MyPhone> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFF6FAF7),
       body: Container(
-        margin: EdgeInsets.only(left: 25, right: 25),
-        alignment: Alignment.center,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Image.asset('assets/images/Mdjks.jpeg', width: 250, height: 150),
-              SizedBox(height: 25),
-              Text(
-                "Phone Verification",
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-              ),
-              SizedBox(height: 10),
-              Text(
-                "Enter your phone number to log in",
-                style: TextStyle(fontSize: 16),
-                textAlign: TextAlign.center,
-              ),
-              SizedBox(height: 30),
-              Container(
-                height: 55,
-                decoration: BoxDecoration(
-                  border: Border.all(width: 1, color: Colors.grey),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                padding: EdgeInsets.symmetric(horizontal: 12),
-                alignment: Alignment.center,
-                child: TextField(
-                  controller: phoneController, // Bind the controller
-                  keyboardType: TextInputType.phone,
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    hintText: "Enter 10-digit phone number",
-                  ),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(10),
-                  ],
-                ),
-              ),
-              SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 45,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Color(0xFF0A683A),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFEAF5EE),
+              Color(0xFFF6FAF7),
+              Colors.white,
+            ],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // Logo Container with soft shadow
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF0A683A).withValues(alpha: 0.08),
+                          blurRadius: 24,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Image.asset(
+                      'assets/images/Mdjks.jpeg',
+                      width: 160,
+                      height: 90,
+                      fit: BoxFit.contain,
                     ),
                   ),
-                  onPressed: isLoading ? null : sendOtp,
-                  child:
-                      isLoading
-                          ? SpinKitWave(color: Color(0xFF0A683A))
-                          : Text("Login"),
-                ),
+
+                  const SizedBox(height: 28),
+
+                  // Heading text
+                  Text(
+                    "Welcome Back",
+                    style: GoogleFonts.poppins(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF1B2E23),
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    "Enter your mobile number to sign in",
+                    style: GoogleFonts.poppins(
+                      fontSize: 14,
+                      color: const Color(0xFF6B7F74),
+                      fontWeight: FontWeight.w400,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+
+                  const SizedBox(height: 32),
+
+                  // Phone Input Card
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Phone Number",
+                          style: GoogleFonts.poppins(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF324B3E),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+
+                        // Input field
+                        Container(
+                          height: 54,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF3F8F5),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: const Color(0xFFDDECE3),
+                              width: 1.2,
+                            ),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF0A683A).withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  "+91",
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: const Color(0xFF0A683A),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: TextField(
+                                  controller: phoneController,
+                                  keyboardType: TextInputType.phone,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w500,
+                                    color: const Color(0xFF1B2E23),
+                                  ),
+                                  decoration: InputDecoration(
+                                    border: InputBorder.none,
+                                    hintText: "Enter 10-digit number",
+                                    hintStyle: GoogleFonts.poppins(
+                                      color: const Color(0xFF9EAEA5),
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                    LengthLimitingTextInputFormatter(10),
+                                  ],
+                                  onSubmitted: (_) => sendOtp(),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 20),
+
+                        // Submit Button
+                        SizedBox(
+                          width: double.infinity,
+                          height: 52,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0A683A),
+                              foregroundColor: Colors.white,
+                              elevation: 2,
+                              shadowColor: const Color(0xFF0A683A).withValues(alpha: 0.4),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: isLoading ? null : sendOtp,
+                            child: isLoading
+                                ? const SpinKitThreeBounce(
+                                    color: Colors.white,
+                                    size: 20,
+                                  )
+                                : Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        "Get OTP",
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      const Icon(
+                                        Icons.arrow_forward_rounded,
+                                        size: 18,
+                                        color: Colors.white,
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 40),
+
+                  // Bottom Branding
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        "Powered by ",
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          color: const Color(0xFF8A9E93),
+                        ),
+                      ),
+                      Text(
+                        "Mindrops",
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF0A683A),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              SizedBox(height: 30),
-            ],
+            ),
           ),
         ),
       ),

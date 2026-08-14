@@ -78,9 +78,11 @@ class MyHomePageState extends State<MyHomePage> {
   }
 
   Future<void> _checkLoginStatus() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     final result = await ApiService().getLoginStatus();
     print("Login Status: $result");
+    if (!mounted) return;
     setState(() {
       _isLoading = false;
       _isLoggedIn = result['response'];
@@ -93,6 +95,7 @@ class MyHomePageState extends State<MyHomePage> {
       final prefs = await SharedPreferences.getInstance();
       final userId = prefs.getString('user_id') ?? '';
       if (userId.isNotEmpty) {
+        if (!mounted) return;
         await TrackingService().startTracking(userId: userId, context: context);
       } else {
         print('User ID is missing, cannot start tracking');
@@ -1200,17 +1203,17 @@ class MyHomePageState extends State<MyHomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
+      backgroundColor: const Color(0xFFF6FAF7),
       body: RefreshIndicator(
         onRefresh: _refresh,
-        color: const Color(0xFF2E7D32),
+        color: const Color(0xFF0A683A),
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           child: Padding(
             padding: const EdgeInsets.only(
               left: 20.0,
               right: 20.0,
-              top: 12.0,
+              top: 16.0,
               bottom: 100.0,
             ),
             child: Column(
@@ -1222,13 +1225,13 @@ class MyHomePageState extends State<MyHomePage> {
                   child: Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
+                      horizontal: 14,
+                      vertical: 12,
                     ),
                     margin: const EdgeInsets.only(bottom: 16.0),
                     decoration: BoxDecoration(
-                      color: Colors.redAccent,
-                      borderRadius: BorderRadius.circular(8),
+                      color: const Color(0xFFD32F2F),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
                       _warningState,
@@ -1244,42 +1247,105 @@ class MyHomePageState extends State<MyHomePage> {
 
                 // Loading state
                 if (_isLoading && _user == null)
-                  const Center(
+                  Center(
                     child: Padding(
-                      padding: EdgeInsets.only(top: 100),
+                      padding: const EdgeInsets.only(top: 100),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          CircularProgressIndicator(
-                            color: Color(0xFF2E7D32),
+                          const CircularProgressIndicator(
+                            color: Color(0xFF0A683A),
                           ),
-                          SizedBox(height: 16),
+                          const SizedBox(height: 16),
                           Text(
                             'Loading user data...',
-                            style: TextStyle(fontSize: 16),
+                            style: GoogleFonts.poppins(
+                              fontSize: 14,
+                              color: const Color(0xFF6B7F74),
+                            ),
                           ),
                         ],
                       ),
                     ),
                   )
                 else ...[
-                  // Header: Attendance title + subtitle
-                  Text(
-                    'Track your daily activity',
-                    style: GoogleFonts.poppins(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'You can clock in and clock out only once per day.',
-                    style: GoogleFonts.poppins(
-                      fontSize: 14,
-                      color: Colors.black45,
-                      fontWeight: FontWeight.w400,
-                    ),
+                  // Header Greeting & Date Pill
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _user?.name != null
+                                  ? 'Hello, ${_user!.name.split(' ').first} 👋'
+                                  : 'Daily Attendance',
+                              style: GoogleFonts.poppins(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF1B2E23),
+                                letterSpacing: -0.5,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Mark your presence with AI verification',
+                              style: GoogleFonts.poppins(
+                                fontSize: 13,
+                                color: const Color(0xFF6B7F74),
+                                fontWeight: FontWeight.w400,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: _isLoggedIn
+                              ? const Color(0xFFE8F5E9)
+                              : const Color(0xFFFFF3E0),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: _isLoggedIn
+                                ? const Color(0xFFC8E6C9)
+                                : const Color(0xFFFFE0B2),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: _isLoggedIn
+                                    ? const Color(0xFF2E7D32)
+                                    : const Color(0xFFE65100),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              _isLoggedIn ? 'Clocked In' : 'Clocked Out',
+                              style: GoogleFonts.poppins(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: _isLoggedIn
+                                    ? const Color(0xFF2E7D32)
+                                    : const Color(0xFFE65100),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
 
                   const SizedBox(height: 24),
@@ -1309,21 +1375,30 @@ class MyHomePageState extends State<MyHomePage> {
                                   }
                                 }
                               : null,
-                          child: Container(
-                            height: 170,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 300),
+                            height: 180,
                             decoration: BoxDecoration(
-                              color: !_isLoggedIn
-                                  ? const Color(0xFF2E7D32)
-                                  : const Color(0xFFBDBDBD),
-                              borderRadius: BorderRadius.circular(16),
+                              gradient: !_isLoggedIn
+                                  ? const LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        Color(0xFF0D7A46),
+                                        Color(0xFF0A683A),
+                                        Color(0xFF064D2A),
+                                      ],
+                                    )
+                                  : null,
+                              color: _isLoggedIn ? const Color(0xFFE8ECE9) : null,
+                              borderRadius: BorderRadius.circular(20),
                               boxShadow: [
                                 BoxShadow(
                                   color: !_isLoggedIn
-                                      ? const Color(0xFF2E7D32)
-                                          .withOpacity(0.3)
-                                      : Colors.black.withOpacity(0.08),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 6),
+                                      ? const Color(0xFF0A683A).withValues(alpha: 0.35)
+                                      : Colors.black.withValues(alpha: 0.04),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 8),
                                 ),
                               ],
                             ),
@@ -1331,20 +1406,23 @@ class MyHomePageState extends State<MyHomePage> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Container(
-                                  width: 64,
-                                  height: 64,
+                                  width: 60,
+                                  height: 60,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
+                                    color: !_isLoggedIn
+                                        ? Colors.white.withValues(alpha: 0.15)
+                                        : Colors.grey.shade300,
                                     border: Border.all(
                                       color: !_isLoggedIn
-                                          ? Colors.white
+                                          ? Colors.white.withValues(alpha: 0.4)
                                           : Colors.grey.shade400,
-                                      width: 3,
+                                      width: 2,
                                     ),
                                   ),
                                   child: Icon(
-                                    Icons.access_time_rounded,
-                                    size: 32,
+                                    Icons.login_rounded,
+                                    size: 28,
                                     color: !_isLoggedIn
                                         ? Colors.white
                                         : Colors.grey.shade500,
@@ -1354,8 +1432,8 @@ class MyHomePageState extends State<MyHomePage> {
                                 Text(
                                   'Clock In',
                                   style: GoogleFonts.poppins(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w600,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
                                     color: !_isLoggedIn
                                         ? Colors.white
                                         : Colors.grey.shade600,
@@ -1364,12 +1442,13 @@ class MyHomePageState extends State<MyHomePage> {
                                 const SizedBox(height: 4),
                                 Text(
                                   !_isLoggedIn
-                                      ? 'Ready to clock in'
-                                      : 'Already clocked in',
+                                      ? 'Tap to start shift'
+                                      : 'Already done',
                                   style: GoogleFonts.poppins(
-                                    fontSize: 12,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
                                     color: !_isLoggedIn
-                                        ? Colors.white.withOpacity(0.8)
+                                        ? Colors.white.withValues(alpha: 0.85)
                                         : Colors.grey.shade500,
                                   ),
                                 ),
@@ -1379,7 +1458,7 @@ class MyHomePageState extends State<MyHomePage> {
                         ),
                       ),
 
-                      const SizedBox(width: 16),
+                      const SizedBox(width: 14),
 
                       // Clock Out Card
                       Expanded(
@@ -1397,18 +1476,30 @@ class MyHomePageState extends State<MyHomePage> {
                                   );
                                 }
                               : null,
-                          child: Container(
-                            height: 170,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 300),
+                            height: 180,
                             decoration: BoxDecoration(
-                              color: _isLoggedIn
-                                  ? const Color(0xFFE0E0E0)
-                                  : const Color(0xFFBDBDBD),
-                              borderRadius: BorderRadius.circular(16),
+                              gradient: _isLoggedIn
+                                  ? const LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        Color(0xFFE53935),
+                                        Color(0xFFC62828),
+                                        Color(0xFF8E0000),
+                                      ],
+                                    )
+                                  : null,
+                              color: !_isLoggedIn ? const Color(0xFFE8ECE9) : null,
+                              borderRadius: BorderRadius.circular(20),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.black.withOpacity(0.06),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 4),
+                                  color: _isLoggedIn
+                                      ? const Color(0xFFC62828).withValues(alpha: 0.35)
+                                      : Colors.black.withValues(alpha: 0.04),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 8),
                                 ),
                               ],
                             ),
@@ -1416,22 +1507,25 @@ class MyHomePageState extends State<MyHomePage> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Container(
-                                  width: 64,
-                                  height: 64,
+                                  width: 60,
+                                  height: 60,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
+                                    color: _isLoggedIn
+                                        ? Colors.white.withValues(alpha: 0.15)
+                                        : Colors.grey.shade300,
                                     border: Border.all(
                                       color: _isLoggedIn
-                                          ? Colors.grey.shade600
+                                          ? Colors.white.withValues(alpha: 0.4)
                                           : Colors.grey.shade400,
-                                      width: 3,
+                                      width: 2,
                                     ),
                                   ),
                                   child: Icon(
-                                    Icons.south_west_rounded,
-                                    size: 32,
+                                    Icons.logout_rounded,
+                                    size: 28,
                                     color: _isLoggedIn
-                                        ? Colors.grey.shade700
+                                        ? Colors.white
                                         : Colors.grey.shade500,
                                   ),
                                 ),
@@ -1439,21 +1533,24 @@ class MyHomePageState extends State<MyHomePage> {
                                 Text(
                                   'Clock Out',
                                   style: GoogleFonts.poppins(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w600,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
                                     color: _isLoggedIn
-                                        ? Colors.grey.shade700
+                                        ? Colors.white
                                         : Colors.grey.shade600,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   _isLoggedIn
-                                      ? 'Ready to clock out'
+                                      ? 'Tap to end shift'
                                       : 'Not available',
                                   style: GoogleFonts.poppins(
-                                    fontSize: 12,
-                                    color: Colors.grey.shade500,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                    color: _isLoggedIn
+                                        ? Colors.white.withValues(alpha: 0.85)
+                                        : Colors.grey.shade500,
                                   ),
                                 ),
                               ],
@@ -1468,28 +1565,33 @@ class MyHomePageState extends State<MyHomePage> {
 
                   // Actions Header
                   Text(
-                    'Actions',
+                    'Quick Actions',
                     style: GoogleFonts.poppins(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF1B2E23),
+                      letterSpacing: -0.3,
                     ),
                   ),
 
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
 
                   // Actions Card
                   Container(
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(20),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.05),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
                         ),
                       ],
+                      border: Border.all(
+                        color: const Color(0xFFE8F2EC),
+                        width: 1,
+                      ),
                     ),
                     child: Column(
                       children: [
@@ -1499,33 +1601,49 @@ class MyHomePageState extends State<MyHomePage> {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 16,
-                              vertical: 18,
+                              vertical: 16,
                             ),
                             child: Row(
                               children: [
                                 Container(
-                                  width: 40,
-                                  height: 40,
+                                  width: 44,
+                                  height: 44,
                                   decoration: BoxDecoration(
                                     color: const Color(0xFFE8F5E9),
-                                    borderRadius: BorderRadius.circular(10),
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: const Icon(
                                     Icons.location_on_outlined,
-                                    color: Color(0xFF2E7D32),
+                                    color: Color(0xFF0A683A),
                                     size: 22,
                                   ),
                                 ),
                                 const SizedBox(width: 14),
                                 Expanded(
-                                  child: Text(
-                                    'Add Location Manually',
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w500,
-                                      color: Colors.black87,
-                                    ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Manual Location Log',
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                          color: const Color(0xFF1B2E23),
+                                        ),
+                                      ),
+                                      Text(
+                                        'Record current site GPS coordinates',
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 12,
+                                          color: const Color(0xFF6B7F74),
+                                        ),
+                                      ),
+                                    ],
                                   ),
+                                ),
+                                const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: Color(0xFF8A9E93),
                                 ),
                               ],
                             ),
@@ -1544,33 +1662,64 @@ class MyHomePageState extends State<MyHomePage> {
                           color: Colors.transparent,
                           child: InkWell(
                             borderRadius: const BorderRadius.only(
-                              bottomLeft: Radius.circular(16),
-                              bottomRight: Radius.circular(16),
+                              bottomLeft: Radius.circular(20),
+                              bottomRight: Radius.circular(20),
                             ),
                             onTap: _isLoggedIn ? _captureWithLocation : null,
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 16,
-                                vertical: 18,
+                                vertical: 16,
                               ),
                               child: Row(
                                 children: [
-                                  const SizedBox(width: 54),
-                                  Icon(
-                                    Icons.camera_alt_outlined,
-                                    color: Colors.grey.shade600,
-                                    size: 22,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      'Capture with Location',
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w500,
-                                        color: Colors.black54,
-                                      ),
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: _isLoggedIn
+                                          ? const Color(0xFFE8F5E9)
+                                          : Colors.grey.shade100,
+                                      borderRadius: BorderRadius.circular(12),
                                     ),
+                                    child: Icon(
+                                      Icons.camera_alt_outlined,
+                                      color: _isLoggedIn
+                                          ? const Color(0xFF0A683A)
+                                          : Colors.grey.shade400,
+                                      size: 22,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Capture with Location',
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600,
+                                            color: _isLoggedIn
+                                                ? const Color(0xFF1B2E23)
+                                                : Colors.grey.shade400,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Take site photo with auto-tagged GPS',
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 12,
+                                            color: const Color(0xFF6B7F74),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: _isLoggedIn
+                                        ? const Color(0xFF8A9E93)
+                                        : Colors.grey.shade300,
                                   ),
                                 ],
                               ),
@@ -1589,23 +1738,23 @@ class MyHomePageState extends State<MyHomePage> {
       // Capture & Upload FAB
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor:
-            _isLoggedIn ? const Color(0xFF2E7D32) : Colors.grey,
+            _isLoggedIn ? const Color(0xFF0A683A) : Colors.grey.shade400,
+        elevation: 3,
         onPressed: _isLoggedIn && _selectedImages.length < _maxImages
             ? _captureWithLocation
             : null,
-        icon: const Icon(Icons.camera_alt, color: Colors.white, size: 20),
+        icon: const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 20),
         label: Text(
           'Capture & Upload',
           style: GoogleFonts.poppins(
             color: Colors.white,
-            fontSize: 14,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
         ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(24),
         ),
-        elevation: 4,
       ),
     );
   }

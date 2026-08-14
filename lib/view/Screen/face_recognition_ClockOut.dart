@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../model/employee_model.dart';
 import '../../service/Tracking Service.dart';
 import '../../service/db_service.dart';
+import '../../service/face_enrollment_service.dart';
 import '../init_screen.dart';
 
 class FaceRecognitionClockOut extends StatefulWidget {
@@ -74,6 +75,12 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
     if (photoUrl == null || photoUrl.isEmpty) {
       photoUrl = person?.photo ?? widget.user.photo;
     }
+
+    // Pre-warm: ensure gallery is fully loaded from SharedPreferences before
+    // FlutterFaceLiveness mounts its own FaceIdentityService (unawaited init).
+    // Fixes race condition where first-login enrollment appears successful but
+    // ClockOut immediately fails with "face not registered".
+    await FaceEnrollmentService.getIdentityService();
 
     // Legacy face data (templates blob) is not compatible with the new face_id flow.
     if (mounted) {
@@ -412,7 +419,7 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
           )
         else if (_matchScore != null)
           Text(
-            '${(_matchScore! * 100).toStringAsFixed(1)}% matched',
+            '${(_matchScore! * 100).toStringAsFixed(2)}% matched',
             style: const TextStyle(
               color: Colors.greenAccent,
               fontSize: 16,
