@@ -648,7 +648,7 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
                             ElevatedButton(
                               onPressed: _isSubmitting ? null : _handleConfirm,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF0A683A),
+                                backgroundColor: const Color(0xFF5097C9),
                                 foregroundColor: Colors.white,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 28,

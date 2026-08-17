@@ -25,7 +25,12 @@ class $AssetsAnimsGen {
 class $AssetsImagesGen {
   const $AssetsImagesGen();
 
-  final AssetGenImage mdjks = const AssetGenImage('assets/images/Mdjks.jpeg');
+  final AssetGenImage appLogoRound = const AssetGenImage(
+    'assets/images/app_logo_round.png',
+  );
+  final AssetGenImage iconnew = const AssetGenImage(
+    'assets/images/iconnew.png',
+  );
   final AssetGenImage mindropsLogo = const AssetGenImage(
     'assets/images/mindrops_logo.png',
   );

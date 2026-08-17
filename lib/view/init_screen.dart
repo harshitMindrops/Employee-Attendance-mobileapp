@@ -131,8 +131,38 @@ class _bottomNavBarState extends State<bottomNavBar>
     }
   }
 
+  int get _safeIndex {
+    if (_pages.isEmpty) return 0;
+    if (_selectedIndex >= 0 && _selectedIndex < _pages.length) {
+      return _selectedIndex;
+    }
+    final homeIndex = _pages.indexWhere((p) => p is MyHomePage);
+    return (homeIndex >= 0 && homeIndex < _pages.length) ? homeIndex : 0;
+  }
+
+  int get _safeNavIndex {
+    if (_navItems.isEmpty) return 0;
+    if (_selectedIndex >= 0 && _selectedIndex < _navItems.length) {
+      return _selectedIndex;
+    }
+    return 0;
+  }
+
   Future<void> _initialize() async {
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final localPermissions = prefs.getStringList('user_app_permissions');
+      final localRole = prefs.getString('role');
+      if (localPermissions != null && localPermissions.isNotEmpty) {
+        _permissions = localPermissions;
+        _userRole = localRole;
+        if (mounted) {
+          setState(() {
+            _setupPages();
+          });
+        }
+      }
+
       await dbService.init();
       await _loadUserInfo();
       await _loadPermissions();
@@ -192,6 +222,7 @@ class _bottomNavBarState extends State<bottomNavBar>
     List<String>? localPermissions = prefs.getStringList(
       'user_app_permissions',
     );
+    _userRole = prefs.getString('role') ?? _userRole;
     print('Local permissions: $localPermissions');
 
     try {
@@ -249,14 +280,14 @@ class _bottomNavBarState extends State<bottomNavBar>
         'widget.selectedIndex: ${widget.selectedIndex}, type: ${widget.selectedIndex.runtimeType}',
       );
       if (widget.selectedIndex == null) {
-        _selectedIndex = _pages.indexWhere((page) => page is MyHomePage);
-        if (_selectedIndex < 0) _selectedIndex = 0;
+        final homeIdx = _pages.indexWhere((page) => page is MyHomePage);
+        _selectedIndex = homeIdx >= 0 ? homeIdx : 0;
       } else {
-        if (widget.selectedIndex is int) {
+        if (widget.selectedIndex! >= 0 && widget.selectedIndex! < _pages.length) {
           _selectedIndex = widget.selectedIndex!;
         } else {
-          print('Error: widget.selectedIndex is not an int, defaulting to 0');
-          _selectedIndex = 0;
+          final homeIdx = _pages.indexWhere((page) => page is MyHomePage);
+          _selectedIndex = homeIdx >= 0 ? homeIdx : 0;
         }
       }
     }
@@ -289,7 +320,7 @@ class _bottomNavBarState extends State<bottomNavBar>
           SalomonBottomBarItem(
             icon: const Icon(Icons.group_outlined),
             title: const Text('Employees'),
-            selectedColor: Color(0xFF0A683A),
+            selectedColor: Color(0xFF5097C9),
           ),
         );
       } else {
@@ -298,7 +329,7 @@ class _bottomNavBarState extends State<bottomNavBar>
           SalomonBottomBarItem(
             icon: const Icon(Icons.person_add_alt_1_outlined),
             title: const Text('Enrollment'),
-            selectedColor: Color(0xFF0A683A),
+            selectedColor: Color(0xFF5097C9),
           ),
         );
         _pages.add(const EmployeeData());
@@ -306,7 +337,7 @@ class _bottomNavBarState extends State<bottomNavBar>
           SalomonBottomBarItem(
             icon: const Icon(Icons.group_outlined),
             title: const Text('Employees'),
-            selectedColor: Color(0xFF0A683A),
+            selectedColor: Color(0xFF5097C9),
           ),
         );
       }
@@ -318,7 +349,7 @@ class _bottomNavBarState extends State<bottomNavBar>
         SalomonBottomBarItem(
           icon: const Icon(Icons.face_retouching_natural),
           title: const Text('Attendance'),
-          selectedColor: Color(0xFF0A683A),
+          selectedColor: Color(0xFF5097C9),
         ),
       );
       _pages.add(const LeavePage());
@@ -326,7 +357,7 @@ class _bottomNavBarState extends State<bottomNavBar>
         SalomonBottomBarItem(
           icon: const Icon(Icons.calendar_today_outlined),
           title: const Text('Leaves'),
-          selectedColor: Color(0xFF0A683A),
+          selectedColor: Color(0xFF5097C9),
         ),
       );
     }
@@ -337,7 +368,7 @@ class _bottomNavBarState extends State<bottomNavBar>
         SalomonBottomBarItem(
           icon: const Icon(Icons.face_retouching_natural),
           title: const Text('Attendance'),
-          selectedColor: const Color(0xFF0A683A),
+          selectedColor: const Color(0xFF5097C9),
         ),
       );
     }
@@ -461,7 +492,7 @@ class _bottomNavBarState extends State<bottomNavBar>
           ),
           title: Row(
             children: [
-              Icon(Icons.logout, color: Color(0xFF0A683A)),
+              Icon(Icons.logout, color: Color(0xFF5097C9)),
               const SizedBox(width: 8),
               Text(
                 'Confirm Logout',
@@ -485,12 +516,12 @@ class _bottomNavBarState extends State<bottomNavBar>
             OutlinedButton(
               onPressed: () => Navigator.pop(dialogContext),
               style: OutlinedButton.styleFrom(
-                side: BorderSide(color: Color(0xFF0A683A)),
+                side: BorderSide(color: Color(0xFF5097C9)),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
-              child: Text('Cancel', style: TextStyle(color: Color(0xFF0A683A))),
+              child: Text('Cancel', style: TextStyle(color: Color(0xFF5097C9))),
             ),
             ElevatedButton(
               onPressed: () async {
@@ -498,7 +529,7 @@ class _bottomNavBarState extends State<bottomNavBar>
                 await signOut();
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: Color(0xFF0A683A),
+                backgroundColor: Color(0xFF5097C9),
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
@@ -514,13 +545,15 @@ class _bottomNavBarState extends State<bottomNavBar>
 
   @override
   Widget build(BuildContext context) {
-    String appBarTitle = _getAppBarTitle();
+    final safeIndex = _safeIndex;
+    final safeNavIndex = _safeNavIndex;
+    final appBarTitle = _getAppBarTitle();
 
     if (_pages.isEmpty) {
       return const Scaffold(
-        backgroundColor: Color(0xFFF6FAF7),
+        backgroundColor: Color(0xFFF4F8FB),
         body: Center(
-          child: CircularProgressIndicator(color: Color(0xFF0A683A)),
+          child: CircularProgressIndicator(color: Color(0xFF5097C9)),
         ),
       );
     }
@@ -543,7 +576,7 @@ class _bottomNavBarState extends State<bottomNavBar>
           iconTheme: IconThemeData(color: primaryColor),
         ),
         drawer: _buildDrawer(),
-        body: Column(children: [Expanded(child: _pages[_selectedIndex])]),
+        body: Column(children: [Expanded(child: _pages[safeIndex])]),
         bottomNavigationBar: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Container(
@@ -559,10 +592,10 @@ class _bottomNavBarState extends State<bottomNavBar>
               ],
             ),
             child: SalomonBottomBar(
-              currentIndex: _selectedIndex,
+              currentIndex: safeNavIndex,
               onTap: _onItemTapped,
               items: _navItems,
-              selectedItemColor: Color(0xFF0A683A),
+              selectedItemColor: const Color(0xFF5097C9),
               unselectedItemColor: subtitleColor,
               itemShape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -576,7 +609,8 @@ class _bottomNavBarState extends State<bottomNavBar>
 
   String _getAppBarTitle() {
     if (_pages.isEmpty) return 'Employee Attendance';
-    switch (_pages[_selectedIndex].runtimeType) {
+    final safeIndex = _safeIndex;
+    switch (_pages[safeIndex].runtimeType) {
       case EnrollmentScreen:
         return 'Enrollment';
       case EmployeeData:
@@ -647,15 +681,7 @@ class _bottomNavBarState extends State<bottomNavBar>
             width: double.infinity,
             padding: const EdgeInsets.only(top: 48, bottom: 24, left: 20, right: 20),
             decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFF0D7A46),
-                  Color(0xFF0A683A),
-                  Color(0xFF064D2A),
-                ],
-              ),
+              color: Color(0xFF5097C9),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -670,7 +696,7 @@ class _bottomNavBarState extends State<bottomNavBar>
                       ),
                       child: CircleAvatar(
                         radius: 28,
-                        backgroundColor: const Color(0xFFE8F5E9),
+                        backgroundColor: const Color(0xFFE5F1FA),
                         child: _avatarImage(56),
                       ),
                     ),
@@ -761,44 +787,21 @@ class _bottomNavBarState extends State<bottomNavBar>
 
           const Spacer(),
 
-          // App Logo & Powered by Mindrops Section (Bottom, just above Logout)
+          // App Logo Section (Bottom, just above Logout)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Container(
-              padding: const EdgeInsets.all(16),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                color: const Color(0xFFF6FAF7),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2EFE7)),
+                color: const Color(0xFFF4F8FB),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFDCE8F1)),
               ),
-              child: Column(
-                children: [
-                  Image.asset(
-                    'assets/images/Mdjks.jpeg',
-                    height: 50,
-                    fit: BoxFit.contain,
-                  ),
-                  const SizedBox(height: 10),
-                  Divider(height: 1, color: Colors.grey.shade300),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        "Powered by ",
-                        style: GoogleFonts.poppins(
-                          fontSize: 12,
-                          color: Colors.grey.shade600,
-                        ),
-                      ),
-                      Image.asset(
-                        'assets/images/mindrops_logo.png',
-                        height: 20,
-                        fit: BoxFit.contain,
-                      ),
-                    ],
-                  ),
-                ],
+              child: Image.asset(
+                'assets/images/mindrops_logo.png',
+                height: 46,
+                fit: BoxFit.contain,
               ),
             ),
           ),

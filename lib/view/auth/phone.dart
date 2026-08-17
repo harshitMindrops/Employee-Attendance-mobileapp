@@ -121,7 +121,7 @@ class _MyPhoneState extends State<MyPhone> with WidgetsBindingObserver {
             ),
           ],
         ),
-        backgroundColor: isError ? const Color(0xFFD32F2F) : const Color(0xFF0A683A),
+        backgroundColor: isError ? const Color(0xFFD32F2F) : const Color(0xFF5097C9),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         margin: const EdgeInsets.all(16),
@@ -133,7 +133,7 @@ class _MyPhoneState extends State<MyPhone> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6FAF7),
+      backgroundColor: const Color(0xFFF4F8FB),
       body: Container(
         width: double.infinity,
         height: double.infinity,
@@ -143,7 +143,7 @@ class _MyPhoneState extends State<MyPhone> with WidgetsBindingObserver {
             end: Alignment.bottomCenter,
             colors: [
               Color(0xFFEAF5EE),
-              Color(0xFFF6FAF7),
+              Color(0xFFF4F8FB),
               Colors.white,
             ],
           ),
@@ -155,24 +155,27 @@ class _MyPhoneState extends State<MyPhone> with WidgetsBindingObserver {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // Logo Container with soft shadow
+                  // Logo Container with sleek modern card
                   Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: const Color(0xFFDCE8F1),
+                        width: 1,
+                      ),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF0A683A).withValues(alpha: 0.08),
-                          blurRadius: 24,
-                          offset: const Offset(0, 8),
+                          color: const Color(0xFF5097C9).withValues(alpha: 0.08),
+                          blurRadius: 20,
+                          offset: const Offset(0, 6),
                         ),
                       ],
                     ),
                     child: Image.asset(
-                      'assets/images/Mdjks.jpeg',
-                      width: 160,
-                      height: 90,
+                      'assets/images/mindrops_logo.png',
+                      height: 46,
                       fit: BoxFit.contain,
                     ),
                   ),
@@ -185,7 +188,7 @@ class _MyPhoneState extends State<MyPhone> with WidgetsBindingObserver {
                     style: GoogleFonts.poppins(
                       fontSize: 26,
                       fontWeight: FontWeight.w700,
-                      color: const Color(0xFF1B2E23),
+                      color: const Color(0xFF182D3B),
                       letterSpacing: -0.5,
                     ),
                   ),
@@ -249,7 +252,7 @@ class _MyPhoneState extends State<MyPhone> with WidgetsBindingObserver {
                                   vertical: 4,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF0A683A).withValues(alpha: 0.1),
+                                  color: const Color(0xFF5097C9).withValues(alpha: 0.1),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
@@ -257,7 +260,7 @@ class _MyPhoneState extends State<MyPhone> with WidgetsBindingObserver {
                                   style: GoogleFonts.poppins(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
-                                    color: const Color(0xFF0A683A),
+                                    color: const Color(0xFF5097C9),
                                   ),
                                 ),
                               ),
@@ -269,7 +272,7 @@ class _MyPhoneState extends State<MyPhone> with WidgetsBindingObserver {
                                   style: GoogleFonts.poppins(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w500,
-                                    color: const Color(0xFF1B2E23),
+                                    color: const Color(0xFF182D3B),
                                   ),
                                   decoration: InputDecoration(
                                     border: InputBorder.none,
@@ -298,10 +301,10 @@ class _MyPhoneState extends State<MyPhone> with WidgetsBindingObserver {
                           height: 52,
                           child: ElevatedButton(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF0A683A),
+                              backgroundColor: const Color(0xFF5097C9),
                               foregroundColor: Colors.white,
                               elevation: 2,
-                              shadowColor: const Color(0xFF0A683A).withValues(alpha: 0.4),
+                              shadowColor: const Color(0xFF5097C9).withValues(alpha: 0.4),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
@@ -355,7 +358,7 @@ class _MyPhoneState extends State<MyPhone> with WidgetsBindingObserver {
                         style: GoogleFonts.poppins(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: const Color(0xFF0A683A),
+                          color: const Color(0xFF5097C9),
                         ),
                       ),
                     ],

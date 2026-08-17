@@ -43,7 +43,7 @@ class _CapturePreviewScreenState extends State<CapturePreviewScreen> {
   }
 
   Color _getAccuracyColor(double accuracy) {
-    if (accuracy <= 10) return const Color(0xFF2E7D32);
+    if (accuracy <= 10) return const Color(0xFF3F85B5);
     if (accuracy <= 50) return Colors.orange;
     return Colors.red;
   }
@@ -103,7 +103,7 @@ class _CapturePreviewScreenState extends State<CapturePreviewScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Location submitted successfully!'),
-              backgroundColor: Color(0xFF2E7D32),
+              backgroundColor: Color(0xFF3F85B5),
               duration: Duration(seconds: 2),
             ),
           );
@@ -335,9 +335,9 @@ class _CapturePreviewScreenState extends State<CapturePreviewScreen> {
                     height: 100,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(12),
-                      color: const Color(0xFFE8F5E9),
+                      color: const Color(0xFFE5F1FA),
                       border: Border.all(
-                        color: const Color(0xFF2E7D32).withOpacity(0.3),
+                        color: const Color(0xFF3F85B5).withOpacity(0.3),
                       ),
                     ),
                     child: Stack(
@@ -474,7 +474,7 @@ class _CapturePreviewScreenState extends State<CapturePreviewScreen> {
                 child: ElevatedButton(
                   onPressed: _isSubmitting ? null : _submitToApi,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2E7D32),
+                    backgroundColor: const Color(0xFF3F85B5),
                     disabledBackgroundColor: Colors.grey.shade300,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -517,7 +517,7 @@ class _MapGridPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint =
         Paint()
-          ..color = const Color(0xFF2E7D32).withOpacity(0.15)
+          ..color = const Color(0xFF3F85B5).withOpacity(0.15)
           ..strokeWidth = 0.5;
 
     // Horizontal lines

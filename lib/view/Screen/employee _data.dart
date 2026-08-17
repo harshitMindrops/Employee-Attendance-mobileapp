@@ -97,7 +97,7 @@ class _EmployeeDataState extends State<EmployeeData> {
         height: 52,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(color: const Color(0xFF0A683A), width: 1.5),
+          border: Border.all(color: const Color(0xFF5097C9), width: 1.5),
         ),
         child: ClipOval(
           child: CachedNetworkImage(
@@ -106,12 +106,12 @@ class _EmployeeDataState extends State<EmployeeData> {
             height: 52,
             fit: BoxFit.cover,
             placeholder: (context, url) => Container(
-              color: const Color(0xFFE8F5E9),
+              color: const Color(0xFFE5F1FA),
               child: const Center(
                 child: SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF0A683A)),
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF5097C9)),
                 ),
               ),
             ),
@@ -130,7 +130,7 @@ class _EmployeeDataState extends State<EmployeeData> {
       height: 52,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: const Color(0xFFE8F5E9),
+        color: const Color(0xFFE5F1FA),
         border: Border.all(color: const Color(0xFFDDECE3), width: 1.5),
       ),
       child: Center(
@@ -139,7 +139,7 @@ class _EmployeeDataState extends State<EmployeeData> {
           style: GoogleFonts.poppins(
             fontSize: 20,
             fontWeight: FontWeight.w700,
-            color: const Color(0xFF0A683A),
+            color: const Color(0xFF5097C9),
           ),
         ),
       ),
@@ -149,7 +149,7 @@ class _EmployeeDataState extends State<EmployeeData> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6FAF7),
+      backgroundColor: const Color(0xFFF4F8FB),
       body: SafeArea(
         child: Column(
           children: [
@@ -170,11 +170,11 @@ class _EmployeeDataState extends State<EmployeeData> {
                 ),
                 child: TextField(
                   controller: _searchController,
-                  style: GoogleFonts.poppins(fontSize: 14, color: const Color(0xFF1B2E23)),
+                  style: GoogleFonts.poppins(fontSize: 14, color: const Color(0xFF182D3B)),
                   decoration: InputDecoration(
                     hintText: 'Search by employee name or phone...',
                     hintStyle: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF9EAEA5)),
-                    prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF0A683A), size: 22),
+                    prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF5097C9), size: 22),
                     suffixIcon: _searchQuery.isNotEmpty
                         ? IconButton(
                             icon: const Icon(Icons.clear_rounded, size: 18, color: Colors.grey),
@@ -199,7 +199,7 @@ class _EmployeeDataState extends State<EmployeeData> {
             // Employee List Content
             Expanded(
               child: RefreshIndicator(
-                color: const Color(0xFF0A683A),
+                color: const Color(0xFF5097C9),
                 onRefresh: _fetchData,
                 child: FutureBuilder<List<dynamic>>(
                   future: _futureData,
@@ -273,7 +273,7 @@ class _EmployeeDataState extends State<EmployeeData> {
                                               style: GoogleFonts.poppins(
                                                 fontWeight: FontWeight.w600,
                                                 fontSize: 15,
-                                                color: const Color(0xFF1B2E23),
+                                                color: const Color(0xFF182D3B),
                                               ),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
@@ -350,12 +350,12 @@ class _EmployeeDataState extends State<EmployeeData> {
                                         width: 44,
                                         height: 44,
                                         decoration: BoxDecoration(
-                                          color: const Color(0xFF0A683A).withValues(alpha: 0.1),
+                                          color: const Color(0xFF5097C9).withValues(alpha: 0.1),
                                           borderRadius: BorderRadius.circular(12),
                                         ),
                                         child: const Icon(
                                           Icons.add_a_photo_rounded,
-                                          color: Color(0xFF0A683A),
+                                          color: Color(0xFF5097C9),
                                           size: 20,
                                         ),
                                       ),
@@ -394,9 +394,9 @@ class _EmployeeDataState extends State<EmployeeData> {
               height: 80,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xFF0A683A).withValues(alpha: 0.08),
+                color: const Color(0xFF5097C9).withValues(alpha: 0.08),
               ),
-              child: Icon(icon, size: 40, color: const Color(0xFF0A683A)),
+              child: Icon(icon, size: 40, color: const Color(0xFF5097C9)),
             ),
             const SizedBox(height: 20),
             Text(
@@ -404,7 +404,7 @@ class _EmployeeDataState extends State<EmployeeData> {
               style: GoogleFonts.poppins(
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
-                color: const Color(0xFF1B2E23),
+                color: const Color(0xFF182D3B),
               ),
               textAlign: TextAlign.center,
             ),
@@ -531,7 +531,7 @@ class _EmployeeDataState extends State<EmployeeData> {
               style: GoogleFonts.poppins(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFF1B2E23),
+                color: const Color(0xFF182D3B),
               ),
               textAlign: TextAlign.center,
             ),
@@ -541,7 +541,7 @@ class _EmployeeDataState extends State<EmployeeData> {
               icon: const Icon(Icons.refresh_rounded, size: 18),
               label: Text('Retry', style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0A683A),
+                backgroundColor: const Color(0xFF5097C9),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                 shape: RoundedRectangleBorder(
@@ -634,7 +634,7 @@ class _EmployeeDataState extends State<EmployeeData> {
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0A683A),
+                backgroundColor: const Color(0xFF5097C9),
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
@@ -665,7 +665,7 @@ class _EmployeeDataState extends State<EmployeeData> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         content: Row(
           children: [
-            const CircularProgressIndicator(color: Color(0xFF0A683A)),
+            const CircularProgressIndicator(color: Color(0xFF5097C9)),
             const SizedBox(width: 20),
             Expanded(
               child: Text(
@@ -769,7 +769,7 @@ class _EmployeeDataState extends State<EmployeeData> {
             msg: 'Photo and face data saved successfully!',
             toastLength: Toast.LENGTH_LONG,
             gravity: ToastGravity.BOTTOM,
-            backgroundColor: const Color(0xFF0A683A),
+            backgroundColor: const Color(0xFF5097C9),
             textColor: Colors.white,
           );
 
@@ -844,7 +844,7 @@ class _EmployeeDataState extends State<EmployeeData> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0A683A),
+              backgroundColor: const Color(0xFF5097C9),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             onPressed: () async {
@@ -858,7 +858,7 @@ class _EmployeeDataState extends State<EmployeeData> {
                   msg: retry.success
                       ? 'Face enrolled successfully!'
                       : retry.errorMessage ?? 'Retry failed.',
-                  backgroundColor: retry.success ? const Color(0xFF0A683A) : Colors.red,
+                  backgroundColor: retry.success ? const Color(0xFF5097C9) : Colors.red,
                   textColor: Colors.white,
                   gravity: ToastGravity.BOTTOM,
                 );

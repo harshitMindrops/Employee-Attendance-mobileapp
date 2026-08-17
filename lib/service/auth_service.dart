@@ -3,6 +3,7 @@ import 'package:attendance_app/config/env_config.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../model/employee_model.dart';
@@ -267,11 +268,137 @@ class AuthService {
 
   /// Enroll the logged-in user's face in the local SDK gallery.
   ///
+  /// Modern, themed face sync loading dialog
+  static void _showFaceSyncLoadingDialog(
+    BuildContext context, {
+    String title = 'Setting Up Face Recognition',
+    String subtitle = 'Downloading secure photo & generating AI face embeddings...',
+  }) {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF5097C9).withValues(alpha: 0.18),
+                  blurRadius: 32,
+                  offset: const Offset(0, 12),
+                ),
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.06),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Animated badge with spinner
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    SizedBox(
+                      width: 76,
+                      height: 76,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 3.5,
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          Color(0xFF5097C9),
+                        ),
+                        backgroundColor: const Color(0xFF5097C9).withValues(alpha: 0.15),
+                      ),
+                    ),
+                    Container(
+                      width: 58,
+                      height: 58,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF4F8FB),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: const Color(0xFFDCE8F1),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.face_retouching_natural_rounded,
+                        color: Color(0xFF5097C9),
+                        size: 28,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  title,
+                  style: GoogleFonts.poppins(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF182D3B),
+                    letterSpacing: -0.3,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  subtitle,
+                  style: GoogleFonts.poppins(
+                    fontSize: 12.5,
+                    color: Colors.grey.shade600,
+                    fontWeight: FontWeight.w400,
+                    height: 1.45,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 18),
+                // Security & Privacy Chip
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF4F8FB),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFFDCE8F1)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.verified_user_rounded,
+                        size: 13,
+                        color: Color(0xFF5097C9),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Secure AI Biometric Setup',
+                        style: GoogleFonts.poppins(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: const Color(0xFF5097C9),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Call this from the UI layer right after [verifyOtp] returns `true`.
-  /// Shows a "Loading face data..." dialog while the enrollment runs, then
-  /// shows a retry dialog if ML Kit cannot detect a face in the server photo.
-  ///
-  /// Safe to call even when photo/faceId are absent — returns immediately.
+  /// Shows a modern face sync dialog while enrollment runs.
   static Future<void> enrollUserFace(BuildContext context) async {
     final faceId   = _lastLoginFaceId;
     final photoUrl = _lastLoginPhotoUrl;
@@ -286,19 +413,7 @@ class AuthService {
 
     // Show loading dialog
     if (context.mounted) {
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => const AlertDialog(
-          content: Row(
-            children: [
-              CircularProgressIndicator(),
-              SizedBox(width: 20),
-              Expanded(child: Text('Loading face data...')),
-            ],
-          ),
-        ),
-      );
+      _showFaceSyncLoadingDialog(context);
     }
 
     final result = await FaceEnrollmentService.enrollFromUrl(
@@ -317,7 +432,7 @@ class AuthService {
         msg: 'Face data synced successfully!',
         toastLength: Toast.LENGTH_SHORT,
         gravity: ToastGravity.BOTTOM,
-        backgroundColor: Colors.green,
+        backgroundColor: const Color(0xFF5097C9),
         textColor: Colors.white,
       );
     } else if (!result.success && context.mounted) {
@@ -328,33 +443,113 @@ class AuthService {
         backgroundColor: Colors.orange,
         textColor: Colors.white,
       );
-      // Show retry dialog
+      // Show modern retry dialog
       showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text('Face Setup Failed'),
-          content: Text(
-            '${result.errorMessage}\n\n'
-            'You can still log in, but face recognition may not work until your '
-            'photo is updated by HR.',
+        builder: (ctx) => Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.1),
+                  blurRadius: 28,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF0F0),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFFFFCDD2)),
+                  ),
+                  child: const Icon(
+                    Icons.error_outline_rounded,
+                    color: Color(0xFFD32F2F),
+                    size: 30,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Face Setup Incomplete',
+                  style: GoogleFonts.poppins(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF182D3B),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${result.errorMessage}\n\nYou can still log in, but face recognition may require your photo to be updated by HR.',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12.5,
+                    color: Colors.grey.shade600,
+                    height: 1.45,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 22),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: Text(
+                          'Skip',
+                          style: GoogleFonts.poppins(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF5097C9),
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () async {
+                          Navigator.of(ctx).pop();
+                          await enrollUserFace(context); // retry
+                        },
+                        child: Text(
+                          'Retry',
+                          style: GoogleFonts.poppins(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Skip'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0A683A),
-              ),
-              onPressed: () async {
-                Navigator.of(ctx).pop();
-                await enrollUserFace(context); // retry
-              },
-              child: const Text('Retry', style: TextStyle(color: Colors.white)),
-            ),
-          ],
         ),
       );
     }
@@ -364,10 +559,8 @@ class AuthService {
   ///
   /// Called on every app open from [bottomNavBar.initState].
   /// • If [userId] is already in the gallery → silent no-op (fast path).
-  /// • If not → shows "Loading face data..." dialog, downloads photo from
+  /// • If not → shows modern face sync dialog, downloads photo from
   ///   server/SQLite, enrolls into gallery, then shows success/failure toast.
-  ///
-  /// Safe to call repeatedly — the gallery check prevents redundant downloads.
   static Future<void> ensureUserFaceEnrolled(BuildContext context) async {
     final prefs = await SharedPreferences.getInstance();
     final userId = prefs.getString('user_id') ?? '';
@@ -400,18 +593,10 @@ class AuthService {
 
     // Show loading dialog
     if (context.mounted) {
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => const AlertDialog(
-          content: Row(
-            children: [
-              CircularProgressIndicator(),
-              SizedBox(width: 20),
-              Expanded(child: Text('Loading face data...')),
-            ],
-          ),
-        ),
+      _showFaceSyncLoadingDialog(
+        context,
+        title: 'Syncing Face Recognition',
+        subtitle: 'Preparing biometric authentication profile for offline and online recognition...',
       );
     }
 
@@ -428,10 +613,10 @@ class AuthService {
     if (result.success) {
       debugPrint('[AuthService] ensureUserFaceEnrolled ✓ faceId=$userId');
       Fluttertoast.showToast(
-        msg: 'Face data loaded successfully!',
+        msg: 'Face data synced successfully!',
         toastLength: Toast.LENGTH_SHORT,
         gravity: ToastGravity.BOTTOM,
-        backgroundColor: Colors.green,
+        backgroundColor: const Color(0xFF5097C9),
         textColor: Colors.white,
       );
     } else if (context.mounted) {

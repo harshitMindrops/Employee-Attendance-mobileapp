@@ -54,7 +54,7 @@ class _MyVerifyState extends State<MyVerify> {
             ),
           ],
         ),
-        backgroundColor: isError ? const Color(0xFFD32F2F) : const Color(0xFF0A683A),
+        backgroundColor: isError ? const Color(0xFFD32F2F) : const Color(0xFF5097C9),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         margin: const EdgeInsets.all(16),
@@ -168,7 +168,7 @@ class _MyVerifyState extends State<MyVerify> {
       textStyle: GoogleFonts.poppins(
         fontSize: 20,
         fontWeight: FontWeight.w600,
-        color: const Color(0xFF1B2E23),
+        color: const Color(0xFF182D3B),
       ),
       decoration: BoxDecoration(
         color: const Color(0xFFF3F8F5),
@@ -180,10 +180,10 @@ class _MyVerifyState extends State<MyVerify> {
     final focusedPinTheme = defaultPinTheme.copyWith(
       decoration: defaultPinTheme.decoration!.copyWith(
         color: Colors.white,
-        border: Border.all(color: const Color(0xFF0A683A), width: 2),
+        border: Border.all(color: const Color(0xFF5097C9), width: 2),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0A683A).withValues(alpha: 0.15),
+            color: const Color(0xFF5097C9).withValues(alpha: 0.15),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
@@ -193,13 +193,13 @@ class _MyVerifyState extends State<MyVerify> {
 
     final submittedPinTheme = defaultPinTheme.copyWith(
       decoration: defaultPinTheme.decoration!.copyWith(
-        color: const Color(0xFFE8F5E9),
-        border: Border.all(color: const Color(0xFF0A683A), width: 1.2),
+        color: const Color(0xFFE5F1FA),
+        border: Border.all(color: const Color(0xFF5097C9), width: 1.2),
       ),
     );
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF6FAF7),
+      backgroundColor: const Color(0xFFF4F8FB),
       body: Container(
         width: double.infinity,
         height: double.infinity,
@@ -209,7 +209,7 @@ class _MyVerifyState extends State<MyVerify> {
             end: Alignment.bottomCenter,
             colors: [
               Color(0xFFEAF5EE),
-              Color(0xFFF6FAF7),
+              Color(0xFFF4F8FB),
               Colors.white,
             ],
           ),
@@ -229,16 +229,16 @@ class _MyVerifyState extends State<MyVerify> {
                       height: 76,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: const Color(0xFF0A683A).withValues(alpha: 0.1),
+                        color: const Color(0xFF5097C9).withValues(alpha: 0.1),
                         border: Border.all(
-                          color: const Color(0xFF0A683A).withValues(alpha: 0.2),
+                          color: const Color(0xFF5097C9).withValues(alpha: 0.2),
                           width: 2,
                         ),
                       ),
                       child: const Icon(
                         Icons.mark_email_read_outlined,
                         size: 38,
-                        color: Color(0xFF0A683A),
+                        color: Color(0xFF5097C9),
                       ),
                     ),
 
@@ -249,7 +249,7 @@ class _MyVerifyState extends State<MyVerify> {
                       style: GoogleFonts.poppins(
                         fontSize: 24,
                         fontWeight: FontWeight.w700,
-                        color: const Color(0xFF1B2E23),
+                        color: const Color(0xFF182D3B),
                         letterSpacing: -0.5,
                       ),
                     ),
@@ -278,10 +278,10 @@ class _MyVerifyState extends State<MyVerify> {
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF0A683A).withValues(alpha: 0.08),
+                          color: const Color(0xFF5097C9).withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: const Color(0xFF0A683A).withValues(alpha: 0.25),
+                            color: const Color(0xFF5097C9).withValues(alpha: 0.25),
                             width: 1,
                           ),
                         ),
@@ -293,14 +293,14 @@ class _MyVerifyState extends State<MyVerify> {
                               style: GoogleFonts.poppins(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
-                                color: const Color(0xFF0A683A),
+                                color: const Color(0xFF5097C9),
                               ),
                             ),
                             const SizedBox(width: 6),
                             const Icon(
                               Icons.edit_outlined,
                               size: 14,
-                              color: Color(0xFF0A683A),
+                              color: Color(0xFF5097C9),
                             ),
                           ],
                         ),
@@ -352,10 +352,10 @@ class _MyVerifyState extends State<MyVerify> {
                             height: 52,
                             child: ElevatedButton(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF0A683A),
+                                backgroundColor: const Color(0xFF5097C9),
                                 foregroundColor: Colors.white,
                                 elevation: 2,
-                                shadowColor: const Color(0xFF0A683A).withValues(alpha: 0.4),
+                                shadowColor: const Color(0xFF5097C9).withValues(alpha: 0.4),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
                                 ),
@@ -411,7 +411,7 @@ class _MyVerifyState extends State<MyVerify> {
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
                                     color: _isResendEnabled
-                                        ? const Color(0xFF0A683A)
+                                        ? const Color(0xFF5097C9)
                                         : Colors.grey.shade500,
                                   ),
                                 ),
@@ -440,7 +440,7 @@ class _MyVerifyState extends State<MyVerify> {
                           style: GoogleFonts.poppins(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: const Color(0xFF0A683A),
+                            color: const Color(0xFF5097C9),
                           ),
                         ),
                       ],

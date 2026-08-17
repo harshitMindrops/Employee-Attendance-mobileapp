@@ -80,11 +80,11 @@ class _AboutScreenState extends State<AboutScreen> {
               children: [
                 const CircleAvatar(
                   radius: 50,
-                  backgroundColor: Color(0xFF0A683A),
+                  backgroundColor: Color(0xFF5097C9),
                   child: Icon(
                     Icons.face_retouching_natural,
                     size: 60,
-                    color: Colors.green,
+                    color: Color(0xFF5097C9),
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -106,7 +106,7 @@ class _AboutScreenState extends State<AboutScreen> {
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF0A683A),
+                    color: Color(0xFF5097C9),
                   ),
                   textAlign: TextAlign.center, // Added text alignment
                 ),
@@ -179,7 +179,7 @@ class _AboutScreenState extends State<AboutScreen> {
       padding: const EdgeInsets.symmetric(vertical: 8.0),
       child: Row(
         children: [
-          Icon(icon, color: Colors.green),
+          Icon(icon, color: const Color(0xFF5097C9)),
           const SizedBox(width: 16),
           Expanded(
             child: Text(
@@ -199,7 +199,7 @@ class _AboutScreenState extends State<AboutScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center, // Center the row contents
         children: [
-          Icon(icon, color: Colors.green),
+          Icon(icon, color: const Color(0xFF5097C9)),
           const SizedBox(width: 16),
           Column(
             crossAxisAlignment:

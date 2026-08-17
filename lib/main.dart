@@ -40,14 +40,18 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Face Recognition',
+      title: 'Mindrops Attendance',
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
+        primaryColor: const Color(0xFF5097C9),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF5097C9),
+          primary: const Color(0xFF5097C9),
+        ),
         visualDensity: VisualDensity.adaptivePlatformDensity,
         scaffoldBackgroundColor: Colors.white,
       ),
-      // home: ProfessionalForm(),
       home:
           const HomeScreen(), // Wrap SplashScreen in HomeScreen for update check
       debugShowCheckedModeBanner: false,

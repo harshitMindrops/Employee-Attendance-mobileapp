@@ -805,7 +805,7 @@ class MyHomePageState extends State<MyHomePage> {
                                 TypewriterAnimatedText(
                                   'Uploading Images .....',
                                   textStyle: GoogleFonts.poppins(
-                                    color: Color(0xFF0A683A),
+                                    color: Color(0xFF5097C9),
                                     fontSize: 18,
                                     fontWeight: FontWeight.w500,
                                     decoration: TextDecoration.none,
@@ -1203,10 +1203,10 @@ class MyHomePageState extends State<MyHomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6FAF7),
+      backgroundColor: const Color(0xFFF4F8FB),
       body: RefreshIndicator(
         onRefresh: _refresh,
-        color: const Color(0xFF0A683A),
+        color: const Color(0xFF5097C9),
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           child: Padding(
@@ -1254,7 +1254,7 @@ class MyHomePageState extends State<MyHomePage> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           const CircularProgressIndicator(
-                            color: Color(0xFF0A683A),
+                            color: Color(0xFF5097C9),
                           ),
                           const SizedBox(height: 16),
                           Text(
@@ -1284,7 +1284,7 @@ class MyHomePageState extends State<MyHomePage> {
                               style: GoogleFonts.poppins(
                                 fontSize: 22,
                                 fontWeight: FontWeight.w700,
-                                color: const Color(0xFF1B2E23),
+                                color: const Color(0xFF182D3B),
                                 letterSpacing: -0.5,
                               ),
                               maxLines: 1,
@@ -1309,12 +1309,12 @@ class MyHomePageState extends State<MyHomePage> {
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
                           color: _isLoggedIn
-                              ? const Color(0xFFE8F5E9)
+                              ? const Color(0xFFE5F1FA)
                               : const Color(0xFFFFF3E0),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
                             color: _isLoggedIn
-                                ? const Color(0xFFC8E6C9)
+                                ? const Color(0xFFD5E7F6)
                                 : const Color(0xFFFFE0B2),
                           ),
                         ),
@@ -1327,7 +1327,7 @@ class MyHomePageState extends State<MyHomePage> {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: _isLoggedIn
-                                    ? const Color(0xFF2E7D32)
+                                    ? const Color(0xFF3F85B5)
                                     : const Color(0xFFE65100),
                               ),
                             ),
@@ -1338,7 +1338,7 @@ class MyHomePageState extends State<MyHomePage> {
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
                                 color: _isLoggedIn
-                                    ? const Color(0xFF2E7D32)
+                                    ? const Color(0xFF3F85B5)
                                     : const Color(0xFFE65100),
                               ),
                             ),
@@ -1379,23 +1379,14 @@ class MyHomePageState extends State<MyHomePage> {
                             duration: const Duration(milliseconds: 300),
                             height: 180,
                             decoration: BoxDecoration(
-                              gradient: !_isLoggedIn
-                                  ? const LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: [
-                                        Color(0xFF0D7A46),
-                                        Color(0xFF0A683A),
-                                        Color(0xFF064D2A),
-                                      ],
-                                    )
-                                  : null,
-                              color: _isLoggedIn ? const Color(0xFFE8ECE9) : null,
+                              color: !_isLoggedIn
+                                  ? const Color(0xFF5097C9)
+                                  : const Color(0xFFE8ECE9),
                               borderRadius: BorderRadius.circular(20),
                               boxShadow: [
                                 BoxShadow(
                                   color: !_isLoggedIn
-                                      ? const Color(0xFF0A683A).withValues(alpha: 0.35)
+                                      ? const Color(0xFF5097C9).withValues(alpha: 0.35)
                                       : Colors.black.withValues(alpha: 0.04),
                                   blurRadius: 16,
                                   offset: const Offset(0, 8),
@@ -1480,18 +1471,9 @@ class MyHomePageState extends State<MyHomePage> {
                             duration: const Duration(milliseconds: 300),
                             height: 180,
                             decoration: BoxDecoration(
-                              gradient: _isLoggedIn
-                                  ? const LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: [
-                                        Color(0xFFE53935),
-                                        Color(0xFFC62828),
-                                        Color(0xFF8E0000),
-                                      ],
-                                    )
-                                  : null,
-                              color: !_isLoggedIn ? const Color(0xFFE8ECE9) : null,
+                              color: _isLoggedIn
+                                  ? const Color(0xFFE53935)
+                                  : const Color(0xFFE8ECE9),
                               borderRadius: BorderRadius.circular(20),
                               boxShadow: [
                                 BoxShadow(
@@ -1569,7 +1551,7 @@ class MyHomePageState extends State<MyHomePage> {
                     style: GoogleFonts.poppins(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
-                      color: const Color(0xFF1B2E23),
+                      color: const Color(0xFF182D3B),
                       letterSpacing: -0.3,
                     ),
                   ),
@@ -1609,12 +1591,12 @@ class MyHomePageState extends State<MyHomePage> {
                                   width: 44,
                                   height: 44,
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFE8F5E9),
+                                    color: const Color(0xFFE5F1FA),
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: const Icon(
                                     Icons.location_on_outlined,
-                                    color: Color(0xFF0A683A),
+                                    color: Color(0xFF5097C9),
                                     size: 22,
                                   ),
                                 ),
@@ -1628,7 +1610,7 @@ class MyHomePageState extends State<MyHomePage> {
                                         style: GoogleFonts.poppins(
                                           fontSize: 15,
                                           fontWeight: FontWeight.w600,
-                                          color: const Color(0xFF1B2E23),
+                                          color: const Color(0xFF182D3B),
                                         ),
                                       ),
                                       Text(
@@ -1678,14 +1660,14 @@ class MyHomePageState extends State<MyHomePage> {
                                     height: 44,
                                     decoration: BoxDecoration(
                                       color: _isLoggedIn
-                                          ? const Color(0xFFE8F5E9)
+                                          ? const Color(0xFFE5F1FA)
                                           : Colors.grey.shade100,
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: Icon(
                                       Icons.camera_alt_outlined,
                                       color: _isLoggedIn
-                                          ? const Color(0xFF0A683A)
+                                          ? const Color(0xFF5097C9)
                                           : Colors.grey.shade400,
                                       size: 22,
                                     ),
@@ -1701,7 +1683,7 @@ class MyHomePageState extends State<MyHomePage> {
                                             fontSize: 15,
                                             fontWeight: FontWeight.w600,
                                             color: _isLoggedIn
-                                                ? const Color(0xFF1B2E23)
+                                                ? const Color(0xFF182D3B)
                                                 : Colors.grey.shade400,
                                           ),
                                         ),
@@ -1738,7 +1720,7 @@ class MyHomePageState extends State<MyHomePage> {
       // Capture & Upload FAB
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor:
-            _isLoggedIn ? const Color(0xFF0A683A) : Colors.grey.shade400,
+            _isLoggedIn ? const Color(0xFF5097C9) : Colors.grey.shade400,
         elevation: 3,
         onPressed: _isLoggedIn && _selectedImages.length < _maxImages
             ? _captureWithLocation

@@ -103,7 +103,7 @@ class _LeavePageState extends State<LeavePage> {
             'Leave request submitted successfully!',
             style: GoogleFonts.poppins(fontSize: 13),
           ),
-          backgroundColor: const Color(0xFF0A683A),
+          backgroundColor: const Color(0xFF5097C9),
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
@@ -151,7 +151,7 @@ class _LeavePageState extends State<LeavePage> {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF6FAF7),
+        backgroundColor: const Color(0xFFF4F8FB),
         body: SafeArea(
           child: Column(
             children: [
@@ -166,11 +166,11 @@ class _LeavePageState extends State<LeavePage> {
                   ),
                   child: TabBar(
                     indicator: BoxDecoration(
-                      color: const Color(0xFF0A683A),
+                      color: const Color(0xFF5097C9),
                       borderRadius: BorderRadius.circular(12),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF0A683A).withValues(alpha: 0.25),
+                          color: const Color(0xFF5097C9).withValues(alpha: 0.25),
                           blurRadius: 8,
                           offset: const Offset(0, 2),
                         ),
@@ -199,7 +199,7 @@ class _LeavePageState extends State<LeavePage> {
               Expanded(
                 child: _isLoading
                     ? const Center(
-                        child: CircularProgressIndicator(color: Color(0xFF0A683A)),
+                        child: CircularProgressIndicator(color: Color(0xFF5097C9)),
                       )
                     : TabBarView(
                         children: [
@@ -243,7 +243,7 @@ class _LeavePageState extends State<LeavePage> {
                                               style: GoogleFonts.poppins(
                                                 fontSize: 14,
                                                 fontWeight: FontWeight.w600,
-                                                color: const Color(0xFF1B2E23),
+                                                color: const Color(0xFF182D3B),
                                               ),
                                             ),
                                           ],
@@ -255,7 +255,7 @@ class _LeavePageState extends State<LeavePage> {
                                           vertical: 6,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: const Color(0xFFE8F5E9),
+                                          color: const Color(0xFFE5F1FA),
                                           borderRadius: BorderRadius.circular(20),
                                         ),
                                         child: Text(
@@ -263,7 +263,7 @@ class _LeavePageState extends State<LeavePage> {
                                           style: GoogleFonts.poppins(
                                             fontSize: 13,
                                             fontWeight: FontWeight.w700,
-                                            color: const Color(0xFF0A683A),
+                                            color: const Color(0xFF5097C9),
                                           ),
                                         ),
                                       ),
@@ -285,7 +285,7 @@ class _LeavePageState extends State<LeavePage> {
                                               style: GoogleFonts.poppins(
                                                 fontSize: 14,
                                                 fontWeight: FontWeight.w600,
-                                                color: const Color(0xFF1B2E23),
+                                                color: const Color(0xFF182D3B),
                                               ),
                                             ),
                                           ],
@@ -336,39 +336,39 @@ class _LeavePageState extends State<LeavePage> {
                                       titleTextStyle: GoogleFonts.poppins(
                                         fontSize: 16,
                                         fontWeight: FontWeight.w600,
-                                        color: const Color(0xFF1B2E23),
+                                        color: const Color(0xFF182D3B),
                                       ),
                                       leftChevronIcon: const Icon(
                                         Icons.chevron_left_rounded,
-                                        color: Color(0xFF0A683A),
+                                        color: Color(0xFF5097C9),
                                       ),
                                       rightChevronIcon: const Icon(
                                         Icons.chevron_right_rounded,
-                                        color: Color(0xFF0A683A),
+                                        color: Color(0xFF5097C9),
                                       ),
                                     ),
                                     calendarStyle: CalendarStyle(
                                       rangeHighlightColor:
-                                          const Color(0xFF0A683A).withValues(alpha: 0.15),
+                                          const Color(0xFF5097C9).withValues(alpha: 0.15),
                                       selectedDecoration: const BoxDecoration(
-                                        color: Color(0xFF0A683A),
+                                        color: Color(0xFF5097C9),
                                         shape: BoxShape.circle,
                                       ),
                                       rangeStartDecoration: const BoxDecoration(
-                                        color: Color(0xFF0A683A),
+                                        color: Color(0xFF5097C9),
                                         shape: BoxShape.circle,
                                       ),
                                       rangeEndDecoration: const BoxDecoration(
-                                        color: Color(0xFF0A683A),
+                                        color: Color(0xFF5097C9),
                                         shape: BoxShape.circle,
                                       ),
                                       todayDecoration: BoxDecoration(
-                                        color: const Color(0xFF0A683A).withValues(alpha: 0.3),
+                                        color: const Color(0xFF5097C9).withValues(alpha: 0.3),
                                         shape: BoxShape.circle,
                                       ),
                                       defaultTextStyle: GoogleFonts.poppins(
                                         fontSize: 13,
-                                        color: const Color(0xFF1B2E23),
+                                        color: const Color(0xFF182D3B),
                                       ),
                                       weekendTextStyle: GoogleFonts.poppins(
                                         fontSize: 13,
@@ -418,7 +418,7 @@ class _LeavePageState extends State<LeavePage> {
                                     focusedBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(14),
                                       borderSide: const BorderSide(
-                                        color: Color(0xFF0A683A),
+                                        color: Color(0xFF5097C9),
                                         width: 1.8,
                                       ),
                                     ),
@@ -435,11 +435,11 @@ class _LeavePageState extends State<LeavePage> {
                                   child: ElevatedButton.icon(
                                     onPressed: _submitLeave,
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF0A683A),
+                                      backgroundColor: const Color(0xFF5097C9),
                                       foregroundColor: Colors.white,
                                       elevation: 2,
                                       shadowColor:
-                                          const Color(0xFF0A683A).withValues(alpha: 0.4),
+                                          const Color(0xFF5097C9).withValues(alpha: 0.4),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(14),
                                       ),
@@ -469,12 +469,12 @@ class _LeavePageState extends State<LeavePage> {
                                         height: 76,
                                         decoration: BoxDecoration(
                                           shape: BoxShape.circle,
-                                          color: const Color(0xFF0A683A).withValues(alpha: 0.08),
+                                          color: const Color(0xFF5097C9).withValues(alpha: 0.08),
                                         ),
                                         child: const Icon(
                                           Icons.event_busy_rounded,
                                           size: 38,
-                                          color: Color(0xFF0A683A),
+                                          color: Color(0xFF5097C9),
                                         ),
                                       ),
                                       const SizedBox(height: 16),
@@ -483,7 +483,7 @@ class _LeavePageState extends State<LeavePage> {
                                         style: GoogleFonts.poppins(
                                           fontSize: 17,
                                           fontWeight: FontWeight.w700,
-                                          color: const Color(0xFF1B2E23),
+                                          color: const Color(0xFF182D3B),
                                         ),
                                       ),
                                       const SizedBox(height: 4),
@@ -523,8 +523,8 @@ class _LeavePageState extends State<LeavePage> {
 
                                     switch (status) {
                                       case 'APPROVED':
-                                        statusColor = const Color(0xFF2E7D32);
-                                        bgColor = const Color(0xFFE8F5E9);
+                                        statusColor = const Color(0xFF3F85B5);
+                                        bgColor = const Color(0xFFE5F1FA);
                                         break;
                                       case 'PENDING':
                                         statusColor = const Color(0xFFE65100);
@@ -563,12 +563,12 @@ class _LeavePageState extends State<LeavePage> {
                                             width: 44,
                                             height: 44,
                                             decoration: BoxDecoration(
-                                              color: const Color(0xFFE8F5E9),
+                                              color: const Color(0xFFE5F1FA),
                                               borderRadius: BorderRadius.circular(12),
                                             ),
                                             child: const Icon(
                                               Icons.calendar_month_rounded,
-                                              color: Color(0xFF0A683A),
+                                              color: Color(0xFF5097C9),
                                               size: 22,
                                             ),
                                           ),
@@ -582,7 +582,7 @@ class _LeavePageState extends State<LeavePage> {
                                                   style: GoogleFonts.poppins(
                                                     fontWeight: FontWeight.w600,
                                                     fontSize: 14,
-                                                    color: const Color(0xFF1B2E23),
+                                                    color: const Color(0xFF182D3B),
                                                   ),
                                                 ),
                                                 const SizedBox(height: 2),

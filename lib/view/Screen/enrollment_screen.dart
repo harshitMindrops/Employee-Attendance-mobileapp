@@ -99,7 +99,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
           msg,
           style: GoogleFonts.poppins(fontSize: 13, color: Colors.white),
         ),
-        backgroundColor: isError ? const Color(0xFFD32F2F) : const Color(0xFF0A683A),
+        backgroundColor: isError ? const Color(0xFFD32F2F) : const Color(0xFF5097C9),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         margin: const EdgeInsets.all(16),
@@ -115,7 +115,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
         fontSize: 14,
         color: const Color(0xFF6B7F74),
       ),
-      prefixIcon: Icon(icon, color: const Color(0xFF0A683A), size: 20),
+      prefixIcon: Icon(icon, color: const Color(0xFF5097C9), size: 20),
       filled: true,
       fillColor: const Color(0xFFF3F8F5),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -129,7 +129,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFF0A683A), width: 1.8),
+        borderSide: const BorderSide(color: Color(0xFF5097C9), width: 1.8),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
@@ -170,7 +170,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
           msg:             'Employee registered successfully!',
           toastLength:     Toast.LENGTH_SHORT,
           gravity:         ToastGravity.BOTTOM,
-          backgroundColor: const Color(0xFF0A683A),
+          backgroundColor: const Color(0xFF5097C9),
           textColor:       Colors.white,
           fontSize:        15.0,
         );
@@ -250,7 +250,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0A683A),
+              backgroundColor: const Color(0xFF5097C9),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             onPressed: () async {
@@ -264,7 +264,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
                   msg: retry.success
                       ? 'Face enrolled successfully!'
                       : retry.errorMessage ?? 'Retry failed.',
-                  backgroundColor: retry.success ? const Color(0xFF0A683A) : Colors.red,
+                  backgroundColor: retry.success ? const Color(0xFF5097C9) : Colors.red,
                   textColor: Colors.white,
                   gravity: ToastGravity.BOTTOM,
                 );
@@ -280,7 +280,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6FAF7),
+      backgroundColor: const Color(0xFFF4F8FB),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -293,7 +293,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
                 style: GoogleFonts.poppins(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
-                  color: const Color(0xFF1B2E23),
+                  color: const Color(0xFF182D3B),
                 ),
               ),
               const SizedBox(height: 4),
@@ -339,7 +339,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
                                     color: const Color(0xFFF3F8F5),
                                     border: Border.all(
                                       color: _employeePhoto != null
-                                          ? const Color(0xFF0A683A)
+                                          ? const Color(0xFF5097C9)
                                           : const Color(0xFFDDECE3),
                                       width: 2,
                                     ),
@@ -357,7 +357,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
                                             Icon(
                                               Icons.camera_alt_outlined,
                                               size: 36,
-                                              color: Color(0xFF0A683A),
+                                              color: Color(0xFF5097C9),
                                             ),
                                             SizedBox(height: 4),
                                             Text(
@@ -365,7 +365,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
                                               style: TextStyle(
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.w600,
-                                                color: Color(0xFF0A683A),
+                                                color: Color(0xFF5097C9),
                                               ),
                                             ),
                                           ],
@@ -376,7 +376,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
                                   padding: const EdgeInsets.all(8),
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    color: const Color(0xFF0A683A),
+                                    color: const Color(0xFF5097C9),
                                     border: Border.all(color: Colors.white, width: 2),
                                     boxShadow: [
                                       BoxShadow(
@@ -422,7 +422,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
                           // Employee Name
                           TextFormField(
                             controller: _employeeName,
-                            style: GoogleFonts.poppins(fontSize: 14, color: const Color(0xFF1B2E23)),
+                            style: GoogleFonts.poppins(fontSize: 14, color: const Color(0xFF182D3B)),
                             decoration: _buildDecoration(
                               'Full Name',
                               Icons.person_outline_rounded,
@@ -435,7 +435,7 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
                           // Phone Number
                           TextFormField(
                             controller: _phoneNumber,
-                            style: GoogleFonts.poppins(fontSize: 14, color: const Color(0xFF1B2E23)),
+                            style: GoogleFonts.poppins(fontSize: 14, color: const Color(0xFF182D3B)),
                             decoration: _buildDecoration(
                               'Phone Number',
                               Icons.phone_outlined,
@@ -506,10 +506,10 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
                             child: ElevatedButton(
                               onPressed: _isLoading ? null : _submitForm,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF0A683A),
+                                backgroundColor: const Color(0xFF5097C9),
                                 foregroundColor: Colors.white,
                                 elevation: 2,
-                                shadowColor: const Color(0xFF0A683A).withValues(alpha: 0.4),
+                                shadowColor: const Color(0xFF5097C9).withValues(alpha: 0.4),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
                                 ),
