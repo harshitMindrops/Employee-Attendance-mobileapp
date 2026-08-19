@@ -364,12 +364,34 @@ class DbService {
 
   Future<void> markAttendanceAsSynced(int id) async {
     final db = await database;
-    await db.update(
-      'attendance',
-      {'synced': 1, 'sync_error': null},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    final record = await db.query('attendance', where: 'id = ?', whereArgs: [id]);
+    if (record.isNotEmpty) {
+      final empId = record.first['employeeId'];
+      final date = record.first['date'];
+      await db.update(
+        'attendance',
+        {
+          'synced': 1,
+          'status': 'complete',
+          'last_sync_attempt': DateTime.now().toUtc().toIso8601String(),
+          'sync_error': null,
+        },
+        where: 'employeeId = ? AND date = ?',
+        whereArgs: [empId, date],
+      );
+    } else {
+      await db.update(
+        'attendance',
+        {
+          'synced': 1,
+          'status': 'complete',
+          'last_sync_attempt': DateTime.now().toUtc().toIso8601String(),
+          'sync_error': null,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    }
   }
 
   /// Get attendance record for today (checks both local and UTC date strings)

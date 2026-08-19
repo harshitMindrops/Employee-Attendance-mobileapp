@@ -207,7 +207,7 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
             ? user.employeeId!
             : (prefs.getString('user_id') ?? 'unknown'));
     final name = user.name.isNotEmpty ? user.name : (prefs.getString('user_name') ?? '');
-    final date = clockOutTime.substring(0, 10);
+    final date = prefs.getString('clock_in_date') ?? clockOutTime.substring(0, 10);
     final createdById = prefs.getString('user_id') ?? fallbackId;
 
     bool isConnected = await isOnline();
