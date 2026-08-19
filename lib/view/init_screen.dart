@@ -83,7 +83,7 @@ class _bottomNavBarState extends State<bottomNavBar>
         // Also consume any pending login-time enrollment (e.g. OTP just completed).
         await AuthService.enrollUserFace(context);
       }
-
+      unawaited(ApiService().syncPendingAttendance());
     });
   }
 
@@ -96,6 +96,7 @@ class _bottomNavBarState extends State<bottomNavBar>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(ApiService().syncPendingAttendance());
       unawaited(_trackingService.reconcileTrackingState(context: context));
       unawaited(checkPendingInstallOnResume(context));
       unawaited(_syncAppVersionOnResume());
@@ -104,14 +105,47 @@ class _bottomNavBarState extends State<bottomNavBar>
 
   Future<void> _checkAndResumeTracking() async {
     try {
-      final result = await ApiService().getLoginStatus();
       final prefs = await SharedPreferences.getInstance();
-      final isTracking = result['response'] ?? false;
-      final userId = prefs.getString('user_id');
+      final userId = prefs.getString('user_id') ?? _user?.id ?? '';
+      if (userId.isEmpty) return;
 
-      print('Tracking status from API: $isTracking');
+      final db = DbService();
+      await db.init();
+      final localToday = await db.getTodayAttendance(userId);
 
-      if (isTracking && userId!.isNotEmpty) {
+      bool isTracking = false;
+
+      if (localToday != null && localToday['clockOut'] != null) {
+        // Local clock out exists for today -> definitely not tracking!
+        isTracking = false;
+        await prefs.setBool('isClockedIn', false);
+      } else if (localToday != null &&
+          localToday['synced'] == 0 &&
+          localToday['clockIn'] != null &&
+          localToday['clockOut'] == null) {
+        // Unsynced offline clock in -> definitely tracking!
+        isTracking = true;
+        await prefs.setBool('isClockedIn', true);
+      } else {
+        // Otherwise check online API
+        final result = await ApiService().getLoginStatus();
+        if (result['success'] == true) {
+          isTracking = result['response'] ?? false;
+          await prefs.setBool('isClockedIn', isTracking);
+        } else {
+          if (localToday != null) {
+            final hasIn = localToday['clockIn'] != null;
+            final hasOut = localToday['clockOut'] != null;
+            isTracking = hasIn && !hasOut;
+          } else {
+            isTracking = prefs.getBool('isClockedIn') ?? false;
+          }
+        }
+      }
+
+      print('Tracking status resolved: $isTracking');
+
+      if (isTracking && userId.isNotEmpty) {
         print('Resuming tracking for user: $userId');
         await _trackingService.startTracking(userId: userId, context: context);
       } else {

@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/env_config.dart';
+import '../../service/db_service.dart';
 
 class CapturePreviewScreen extends StatefulWidget {
   final File imageFile;
@@ -124,6 +125,39 @@ class _CapturePreviewScreenState extends State<CapturePreviewScreen> {
         }
       }
     } catch (e) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final userId = prefs.getString('user_id') ?? '';
+        if (userId.isNotEmpty) {
+          final db = DbService();
+          await db.init();
+          await db.insertLocationLog(
+            userId: userId,
+            attendanceId: prefs.getString('attendance_id'),
+            latitude: _currentPosition.latitude,
+            longitude: _currentPosition.longitude,
+            accuracy: _currentPosition.accuracy,
+            speed: _currentPosition.speed,
+            heading: _currentPosition.heading,
+            altitude: _currentPosition.altitude,
+            capturedAt: DateTime.now().toIso8601String(),
+          );
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Location saved locally (offline mode).'),
+                backgroundColor: Color(0xFF3F85B5),
+                duration: Duration(seconds: 2),
+              ),
+            );
+            Navigator.pop(context, true);
+            return;
+          }
+        }
+      } catch (dbError) {
+        print('Error saving location log offline: $dbError');
+      }
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

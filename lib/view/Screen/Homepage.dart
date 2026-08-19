@@ -80,42 +80,140 @@ class MyHomePageState extends State<MyHomePage> {
   Future<void> _checkLoginStatus() async {
     if (!mounted) return;
     setState(() => _isLoading = true);
-    final result = await ApiService().getLoginStatus();
-    print("Login Status: $result");
+
+    final prefs = await SharedPreferences.getInstance();
+    final userId =
+        prefs.getString('user_id') ??
+        _user?.id ??
+        _user?.employeeId ??
+        '';
+    final authToken = prefs.getString('auth_token');
+
+    bool resolvedLoggedIn = false;
+
+    // 1. First check local DB for today's attendance
+    await _dbService.init();
+    final localToday =
+        userId.isNotEmpty ? await _dbService.getTodayAttendance(userId) : null;
+    final bool hasUnsyncedLocal =
+        localToday != null && localToday['synced'] == 0;
+
+    if (localToday != null && localToday['clockOut'] != null) {
+      // User clocked out locally today -> ALWAYS clocked out!
+      resolvedLoggedIn = false;
+      await prefs.setBool('isClockedIn', false);
+      print('Local DB has clockOut for today -> resolvedLoggedIn = false');
+    } else if (hasUnsyncedLocal &&
+        localToday['clockIn'] != null &&
+        localToday['clockOut'] == null) {
+      // User clocked in locally offline and has not clocked out -> Clocked in!
+      resolvedLoggedIn = true;
+      await prefs.setBool('isClockedIn', true);
+      print('Local DB has unsynced clockIn -> resolvedLoggedIn = true');
+    } else if (userId.isNotEmpty && authToken != null && await _isOnline()) {
+      // No conflicting unsynced local state: query online API
+      final result = await ApiService().getLoginStatus();
+      print("Login Status API Result: $result");
+
+      if (result['success'] == true) {
+        resolvedLoggedIn = result['response'] == true;
+        await prefs.setBool('isClockedIn', resolvedLoggedIn);
+
+        final attendance = result['attendance'];
+        if (attendance != null) {
+          final attId = attendance['id']?.toString();
+          if (attId != null && resolvedLoggedIn) {
+            await prefs.setString('attendance_id', attId);
+          }
+          final clockIn = attendance['clockIn']?.toString();
+          final clockOut = attendance['clockOut']?.toString();
+          final date =
+              attendance['Date']?.toString() ??
+              (clockIn != null && clockIn.length >= 10
+                  ? clockIn.substring(0, 10)
+                  : DateTime.now().toIso8601String().substring(0, 10));
+          final userName = _user?.name ?? prefs.getString('user_name') ?? '';
+
+          // Only cache from server if local does not have unsynced changes
+          final currentLocal = await _dbService.getTodayAttendance(userId);
+          if (currentLocal == null || currentLocal['synced'] != 0) {
+            if (clockIn != null) {
+              await _dbService.insertOrUpdateAttendance(
+                employeeId: userId,
+                name: userName,
+                timestamp: clockIn,
+                date: date,
+                isClockIn: true,
+                synced: 1,
+              );
+            }
+            if (clockOut != null) {
+              await _dbService.insertOrUpdateAttendance(
+                employeeId: userId,
+                name: userName,
+                timestamp: clockOut,
+                date: date,
+                isClockIn: false,
+                synced: 1,
+              );
+            }
+          }
+        }
+      } else {
+        // API failed: rely on local state
+        if (localToday != null) {
+          final hasIn = localToday['clockIn'] != null;
+          final hasOut = localToday['clockOut'] != null;
+          resolvedLoggedIn = hasIn && !hasOut;
+        } else {
+          resolvedLoggedIn = prefs.getBool('isClockedIn') ?? false;
+        }
+      }
+    } else {
+      // Offline fallback
+      if (localToday != null) {
+        final hasIn = localToday['clockIn'] != null;
+        final hasOut = localToday['clockOut'] != null;
+        resolvedLoggedIn = hasIn && !hasOut;
+      } else {
+        resolvedLoggedIn = prefs.getBool('isClockedIn') ?? false;
+      }
+    }
+
     if (!mounted) return;
     setState(() {
       _isLoading = false;
-      _isLoggedIn = result['response'];
-
-      print('Login status: ${_isLoggedIn}');
+      _isLoggedIn = resolvedLoggedIn;
+      print('Homepage _isLoggedIn updated to: $_isLoggedIn');
     });
 
-    // Start tracking if the user is logged in
+    // Start or stop tracking accordingly
     if (_isLoggedIn) {
-      final prefs = await SharedPreferences.getInstance();
-      final userId = prefs.getString('user_id') ?? '';
-      if (userId.isNotEmpty) {
+      final activeUserId =
+          userId.isNotEmpty
+              ? userId
+              : (prefs.getString('user_id') ??
+                  _user?.id ??
+                  _user?.employeeId ??
+                  '');
+      if (activeUserId.isNotEmpty) {
         if (!mounted) return;
-        await TrackingService().startTracking(userId: userId, context: context);
-      } else {
-        print('User ID is missing, cannot start tracking');
-        // Fluttertoast.showToast(
-        //   msg: 'User ID not found. Please log in again.',
-        //   toastLength: Toast.LENGTH_LONG,
-        //   gravity: ToastGravity.BOTTOM,
-        //   backgroundColor: Colors.red,
-        //   textColor: Colors.white,
-        // );
+        await TrackingService().startTracking(
+          userId: activeUserId,
+          context: context,
+        );
       }
     } else {
-      print('User not logged in, tracking not started');
-      // Fluttertoast.showToast(
-      //   msg: 'Please log in to start location tracking.',
-      //   toastLength: Toast.LENGTH_LONG,
-      //   gravity: ToastGravity.BOTTOM,
-      //   backgroundColor: Colors.red,
-      //   textColor: Colors.white,
-      // );
+      try {
+        await TrackingService().stopTracking();
+      } catch (e) {
+        print('Error stopping tracking in _checkLoginStatus: $e');
+      }
+    }
+
+    // If there are unsynced records and online, trigger background sync
+    if (hasUnsyncedLocal && await _isOnline()) {
+      unawaited(syncData(isManual: false));
     }
   }
 
@@ -163,6 +261,9 @@ class MyHomePageState extends State<MyHomePage> {
           mounted) {
         if (await _isOnline()) {
           await syncData(isManual: false);
+          if (mounted) {
+            await _checkLoginStatus();
+          }
         }
       }
     });
@@ -172,16 +273,17 @@ class MyHomePageState extends State<MyHomePage> {
     _backgroundSyncTimer = Timer.periodic(Duration(minutes: 5), (timer) async {
       if (mounted && await _isOnline() && !_isSyncing) {
         await syncData(isManual: false);
+        if (mounted) {
+          await _checkLoginStatus();
+        }
       }
     });
   }
 
   Future<bool> _isOnline() async {
     try {
-      final result = await InternetAddress.lookup(
-        'google.com',
-      ).timeout(Duration(seconds: 5));
-      return result.isNotEmpty && result[0].rawAddress.isNotEmpty;
+      final connectivityResult = await Connectivity().checkConnectivity();
+      return !connectivityResult.contains(ConnectivityResult.none);
     } catch (_) {
       return false;
     }
@@ -199,127 +301,20 @@ class MyHomePageState extends State<MyHomePage> {
 
     bool syncSuccessful = false;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final authToken = prefs.getString('auth_token') ?? '';
-      final unsyncedRecords = await _dbService.getUnsyncedAttendance();
-      List<int> syncedAttendanceIds = [];
-
-      for (var record in unsyncedRecords) {
-        try {
-          final userId = record['employeeId']?.toString() ?? '';
-          final name = record['name']?.toString() ?? '';
-          final date = record['date']?.toString() ?? '';
-          final createdById = prefs.getString('user_id') ?? userId;
-          bool recordSynced = true;
-
-          if (record['clockIn'] != null) {
-            final clockInPayload = {
-              'attendance': true,
-              'userId': userId,
-              'name': name,
-              'clockIn': DateTime.parse(record['clockIn'] as String)
-                  .toUtc()
-                  .toIso8601String(),
-              'Date': date,
-              'clockInCreatedById': createdById,
-            };
-
-            final clockInResponse = await http
-                .post(
-                  Uri.parse(EnvConfig.buildApiUrl('attendence')),
-                  headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': 'Bearer $authToken',
-                  },
-                  body: jsonEncode(clockInPayload),
-                )
-                .timeout(const Duration(seconds: 90));
-
-            if (clockInResponse.statusCode == 200 ||
-                clockInResponse.statusCode == 201) {
-              final responseData = jsonDecode(clockInResponse.body);
-              final attendanceId = responseData['data']?['id']?.toString();
-              if (attendanceId != null) {
-                await prefs.setString('attendance_id', attendanceId);
-                await prefs.setBool('isClockedIn', true);
-              }
-            } else {
-              recordSynced = false;
-              await _dbService.updateSyncError(
-                record['id'] as int,
-                'Failed to sync clock-in: ${clockInResponse.statusCode} - ${clockInResponse.body}',
-              );
-            }
-          }
-
-          if (recordSynced && record['clockOut'] != null) {
-            final clockOutPayload = {
-              'attendance': false,
-              'userId': userId,
-              'name': name,
-              'clockOut': DateTime.parse(record['clockOut'] as String)
-                  .toUtc()
-                  .toIso8601String(),
-              'Date': date,
-              'clockOutCreatedById': createdById,
-            };
-
-            final clockOutResponse = await http
-                .post(
-                  Uri.parse(EnvConfig.buildApiUrl('attendence')),
-                  headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': 'Bearer $authToken',
-                  },
-                  body: jsonEncode(clockOutPayload),
-                )
-                .timeout(const Duration(seconds: 90));
-
-            if (clockOutResponse.statusCode == 200 ||
-                clockOutResponse.statusCode == 201) {
-              await prefs.setBool('isClockedIn', false);
-              await prefs.remove('attendance_id');
-            } else {
-              recordSynced = false;
-              await _dbService.updateSyncError(
-                record['id'] as int,
-                'Failed to sync clock-out: ${clockOutResponse.statusCode} - ${clockOutResponse.body}',
-              );
-            }
-          }
-
-          if (recordSynced) {
-            await _dbService.markAttendanceAsSynced(record['id'] as int);
-            syncedAttendanceIds.add(record['id'] as int);
-          }
-        } catch (e) {
-          await _dbService.updateSyncError(record['id'] as int, e.toString());
-        }
-      }
-
-      syncSuccessful = true;
-      if (isManual && syncedAttendanceIds.isNotEmpty && mounted) {
-        showDialog(
-          context: context,
-          builder:
-              (BuildContext dialogContext) => AlertDialog(
-                title: const Text('Sync Complete'),
-                content: Text(
-                  'Successfully synced and removed ${syncedAttendanceIds.length} attendance records from local storage.',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text('OK'),
-                  ),
-                ],
-              ),
+      syncSuccessful = await ApiService().syncPendingAttendance();
+      if (isManual && mounted) {
+        Fluttertoast.showToast(
+          msg: syncSuccessful ? 'Sync complete.' : 'Sync completed with errors.',
+          toastLength: Toast.LENGTH_SHORT,
+          gravity: ToastGravity.BOTTOM,
+          backgroundColor: syncSuccessful ? Colors.green : Colors.orange,
+          textColor: Colors.white,
         );
       }
     } catch (e) {
       syncSuccessful = false;
       print('Sync error: $e');
-      if (isManual) {
+      if (isManual && mounted) {
         Fluttertoast.showToast(
           msg: 'Sync error: $e',
           toastLength: Toast.LENGTH_LONG,
@@ -333,6 +328,7 @@ class MyHomePageState extends State<MyHomePage> {
         setState(() {
           _isSyncing = false;
         });
+        await _checkLoginStatus();
       }
     }
 
@@ -345,7 +341,11 @@ class MyHomePageState extends State<MyHomePage> {
     setState(() {
       _isLoading = true;
     });
+    if (await _isOnline()) {
+      await syncData(isManual: false);
+    }
     await _loadData();
+    await _checkLoginStatus();
     if (mounted) {
       setState(() {
         _isLoading = false;
@@ -1200,6 +1200,88 @@ class MyHomePageState extends State<MyHomePage> {
     }
   }
 
+  // Manual Location Log: gets current GPS location and queues it offline/online
+  Future<void> _manualLocationLog() async {
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Location services are disabled')),
+          );
+        }
+        return;
+      }
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Location permissions are denied')),
+            );
+          }
+          return;
+        }
+      }
+      if (permission == LocationPermission.deniedForever) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Location permissions are permanently denied'),
+            ),
+          );
+        }
+        return;
+      }
+
+      Fluttertoast.showToast(
+        msg: "Capturing location...",
+        toastLength: Toast.LENGTH_SHORT,
+      );
+
+      Position position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      );
+
+      final prefs = await SharedPreferences.getInstance();
+      final userId =
+          prefs.getString('user_id') ?? _user?.id ?? _user?.employeeId ?? '';
+      if (userId.isNotEmpty) {
+        await _dbService.init();
+        await _dbService.insertLocationLog(
+          userId: userId,
+          attendanceId: prefs.getString('attendance_id'),
+          latitude: position.latitude,
+          longitude: position.longitude,
+          accuracy: position.accuracy,
+          speed: position.speed,
+          heading: position.heading,
+          altitude: position.altitude,
+          capturedAt: DateTime.now().toIso8601String(),
+        );
+
+        if (await _isOnline()) {
+          unawaited(syncData(isManual: false));
+        }
+
+        Fluttertoast.showToast(
+          msg: "Location logged successfully!",
+          toastLength: Toast.LENGTH_SHORT,
+          backgroundColor: Colors.green,
+          textColor: Colors.white,
+        );
+      }
+    } catch (e) {
+      Fluttertoast.showToast(
+        msg: "Error logging location: $e",
+        toastLength: Toast.LENGTH_SHORT,
+        backgroundColor: Colors.red,
+        textColor: Colors.white,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -1361,7 +1443,7 @@ class MyHomePageState extends State<MyHomePage> {
                                   bool hasPermissions =
                                       await _checkAndRequestPermissions();
                                   if (hasPermissions) {
-                                    Navigator.push(
+                                    await Navigator.push(
                                       context,
                                       MaterialPageRoute(
                                         builder: (_) =>
@@ -1370,6 +1452,9 @@ class MyHomePageState extends State<MyHomePage> {
                                             ),
                                       ),
                                     );
+                                    if (mounted) {
+                                      await _checkLoginStatus();
+                                    }
                                   } else {
                                     _showPermissionDialog();
                                   }
@@ -1455,8 +1540,8 @@ class MyHomePageState extends State<MyHomePage> {
                       Expanded(
                         child: GestureDetector(
                           onTap: _user != null && _isLoggedIn
-                              ? () {
-                                  Navigator.push(
+                              ? () async {
+                                  await Navigator.push(
                                     context,
                                     MaterialPageRoute(
                                       builder: (_) =>
@@ -1465,6 +1550,9 @@ class MyHomePageState extends State<MyHomePage> {
                                           ),
                                     ),
                                   );
+                                  if (mounted) {
+                                    await _checkLoginStatus();
+                                  }
                                 }
                               : null,
                           child: AnimatedContainer(
@@ -1580,54 +1668,69 @@ class MyHomePageState extends State<MyHomePage> {
                         // Add Location Manually
                         Material(
                           color: Colors.transparent,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 16,
+                          child: InkWell(
+                            borderRadius: const BorderRadius.only(
+                              topLeft: Radius.circular(20),
+                              topRight: Radius.circular(20),
                             ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFE5F1FA),
-                                    borderRadius: BorderRadius.circular(12),
+                            onTap: _isLoggedIn ? _manualLocationLog : null,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 16,
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: _isLoggedIn
+                                          ? const Color(0xFFE5F1FA)
+                                          : Colors.grey.shade100,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Icon(
+                                      Icons.location_on_outlined,
+                                      color: _isLoggedIn
+                                          ? const Color(0xFF5097C9)
+                                          : Colors.grey.shade400,
+                                      size: 22,
+                                    ),
                                   ),
-                                  child: const Icon(
-                                    Icons.location_on_outlined,
-                                    color: Color(0xFF5097C9),
-                                    size: 22,
-                                  ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Manual Location Log',
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w600,
-                                          color: const Color(0xFF182D3B),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Manual Location Log',
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600,
+                                            color: _isLoggedIn
+                                                ? const Color(0xFF182D3B)
+                                                : Colors.grey.shade400,
+                                          ),
                                         ),
-                                      ),
-                                      Text(
-                                        'Record current site GPS coordinates',
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 12,
-                                          color: const Color(0xFF6B7F74),
+                                        Text(
+                                          'Record current site GPS coordinates',
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 12,
+                                            color: const Color(0xFF6B7F74),
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                const Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: Color(0xFF8A9E93),
-                                ),
-                              ],
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: _isLoggedIn
+                                        ? const Color(0xFF8A9E93)
+                                        : Colors.grey.shade300,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),

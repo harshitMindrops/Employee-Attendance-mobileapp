@@ -197,15 +197,18 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
     EmployeeModel user,
     String clockOutTime,
   ) async {
-    final fallbackId = user.id ?? 'unknown';
-    final name = user.name;
-    final date = clockOutTime.substring(0, 10);
-
     final db = DbService();
     await db.init();
 
     final prefs = await SharedPreferences.getInstance();
-    final createdById = prefs.getString('user_id') ?? 'unknown';
+    final fallbackId = (user.id != null && user.id!.isNotEmpty && user.id != 'unknown')
+        ? user.id!
+        : ((user.employeeId != null && user.employeeId!.isNotEmpty)
+            ? user.employeeId!
+            : (prefs.getString('user_id') ?? 'unknown'));
+    final name = user.name.isNotEmpty ? user.name : (prefs.getString('user_name') ?? '');
+    final date = clockOutTime.substring(0, 10);
+    final createdById = prefs.getString('user_id') ?? fallbackId;
 
     bool isConnected = await isOnline();
 
@@ -235,6 +238,17 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
         if (response.statusCode == 200 || response.statusCode == 201) {
           await prefs.setBool('isClockedIn', false);
           await prefs.remove('attendance_id');
+          await prefs.remove('clock_in_date');
+
+          // Save to local SQLite with synced = 1
+          await db.insertOrUpdateAttendance(
+            employeeId: fallbackId,
+            name: name,
+            timestamp: clockOutTime,
+            date: date,
+            isClockIn: false,
+            synced: 1,
+          );
 
           try {
             await TrackingService().stopTracking();
@@ -266,21 +280,17 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
         }
         return AttendanceSubmitResult.failed(errorMessage);
       } on TimeoutException {
-        return AttendanceSubmitResult.failed(
-          'Request timed out. Please check your internet connection and try again.',
-        );
+        print('Clock-out request timed out, saving locally offline.');
       } on SocketException {
-        return AttendanceSubmitResult.failed(
-          'No internet connection. Please check your network.',
-        );
+        print('No network during clock-out, saving locally offline.');
       } catch (e) {
-        print('API call failed: $e');
-        return AttendanceSubmitResult.failed(userFriendlyApiError(e));
+        print('API call failed ($e), falling back to offline storage.');
       }
     }
 
     await prefs.setBool('isClockedIn', false);
     await prefs.remove('attendance_id');
+    await prefs.remove('clock_in_date');
 
     await db.insertOrUpdateAttendance(
       employeeId: fallbackId,
@@ -288,6 +298,7 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
       timestamp: clockOutTime,
       date: date,
       isClockIn: false,
+      synced: 0,
     );
 
     try {
@@ -297,10 +308,10 @@ class _FaceRecognitionClockOutState extends State<FaceRecognitionClockOut> {
     }
 
     Fluttertoast.showToast(
-      msg: "Clock-out stored locally.",
+      msg: "Clock-out stored locally (offline mode).",
       toastLength: Toast.LENGTH_SHORT,
       gravity: ToastGravity.BOTTOM,
-      backgroundColor: isConnected ? Colors.orange : Colors.blue,
+      backgroundColor: Colors.blue,
       textColor: Colors.white,
     );
     return AttendanceSubmitResult.storedLocally();

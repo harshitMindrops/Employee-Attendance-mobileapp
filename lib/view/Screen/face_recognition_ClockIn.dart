@@ -211,21 +211,23 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
     EmployeeModel user,
     String clockInTime,
   ) async {
-    final fallbackId = user.id ?? 'unknown';
-    final name = user.name;
-    final date = clockInTime.substring(0, 10);
-
     final db = DbService();
     await db.init();
 
     final prefs = await SharedPreferences.getInstance();
-    final createdById = prefs.getString('user_id') ?? 'unknown';
+    final fallbackId = (user.id != null && user.id!.isNotEmpty && user.id != 'unknown')
+        ? user.id!
+        : ((user.employeeId != null && user.employeeId!.isNotEmpty)
+            ? user.employeeId!
+            : (prefs.getString('user_id') ?? 'unknown'));
+    final name = user.name.isNotEmpty ? user.name : (prefs.getString('user_name') ?? '');
+    final date = clockInTime.substring(0, 10);
+    final createdById = prefs.getString('user_id') ?? fallbackId;
 
     try {
       final loginStatus = await ApiService().getLoginStatus();
-      final attendance = loginStatus['attendance'];
-
-      if (attendance != null) {
+      if (loginStatus['success'] == true && loginStatus['attendance'] != null) {
+        final attendance = loginStatus['attendance'];
         final existingClockIn = attendance['clockIn'];
         final existingClockOut = attendance['clockOut'];
 
@@ -246,7 +248,24 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
                 : "You have already completed today's attendance.",
           );
         }
-        navigateToHomeScreen();
+      } else {
+        // Fallback: check local database for today's attendance
+        final localToday = await db.getTodayAttendance(fallbackId);
+        if (localToday != null && localToday['clockIn'] != null) {
+          final hasClockedOut = localToday['clockOut'] != null;
+          final msg =
+              hasClockedOut
+                  ? "You have already completed today's attendance."
+                  : "You are already clocked in! Please clock out first.";
+          Fluttertoast.showToast(
+            msg: msg,
+            toastLength: Toast.LENGTH_LONG,
+            gravity: ToastGravity.BOTTOM,
+            backgroundColor: Colors.red,
+            textColor: Colors.white,
+          );
+          return AttendanceSubmitResult.failed(msg);
+        }
       }
     } catch (e) {
       print('Error checking login status: $e');
@@ -283,8 +302,19 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
 
           if (attendanceId != null) {
             await prefs.setString('attendance_id', attendanceId);
-            await prefs.setBool('isClockedIn', true);
           }
+          await prefs.setBool('isClockedIn', true);
+          await prefs.setString('clock_in_date', date);
+
+          // Save to local SQLite with synced = 1 so offline state is also consistent
+          await db.insertOrUpdateAttendance(
+            employeeId: fallbackId,
+            name: name,
+            timestamp: clockInTime,
+            date: date,
+            isClockIn: true,
+            synced: 1,
+          );
 
           try {
             await AppSettingsService().fetchTrackingIntervalFromApi();
@@ -329,18 +359,17 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
         }
         return AttendanceSubmitResult.failed(errorMessage);
       } on TimeoutException {
-        return AttendanceSubmitResult.failed(
-          'Request timed out. Please check your internet connection and try again.',
-        );
+        print('Clock-in request timed out, saving locally offline.');
       } on SocketException {
-        return AttendanceSubmitResult.failed(
-          'No internet connection. Please check your network.',
-        );
+        print('No network during clock-in, saving locally offline.');
       } catch (e) {
-        print('API call failed: $e');
-        return AttendanceSubmitResult.failed(userFriendlyApiError(e));
+        print('API call failed ($e), falling back to offline storage.');
       }
     }
+
+    // Offline mode or network fallback: store locally
+    await prefs.setBool('isClockedIn', true);
+    await prefs.setString('clock_in_date', date);
 
     await db.insertOrUpdateAttendance(
       employeeId: fallbackId,
@@ -348,6 +377,7 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
       timestamp: clockInTime,
       date: date,
       isClockIn: true,
+      synced: 0,
     );
 
     try {
@@ -357,10 +387,10 @@ class _FaceRecognitionClockInState extends State<FaceRecognitionClockIn> {
     }
 
     Fluttertoast.showToast(
-      msg: "Clock-in stored locally.",
+      msg: "Clock-in stored locally (offline mode).",
       toastLength: Toast.LENGTH_SHORT,
       gravity: ToastGravity.BOTTOM,
-      backgroundColor: isConnected ? Colors.orange : Colors.blue,
+      backgroundColor: Colors.blue,
       textColor: Colors.white,
     );
     return AttendanceSubmitResult.storedLocally();

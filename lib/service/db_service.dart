@@ -284,6 +284,7 @@ class DbService {
     required String timestamp,
     required String date,
     required bool isClockIn,
+    int synced = 0,
   }) async {
     final db = await database;
     final now = DateTime.now().toUtc().toIso8601String();
@@ -295,6 +296,12 @@ class DbService {
 
     if (existing.isNotEmpty) {
       final record = existing.first;
+      int resolvedSynced = synced;
+      // If server cache passes synced=1 for clockIn, but local record has unsynced clockOut, preserve synced=0
+      if (synced == 1 && record['synced'] == 0 && isClockIn && record['clockOut'] != null) {
+        resolvedSynced = 0;
+      }
+
       await db.update(
         'attendance',
         {
@@ -306,7 +313,7 @@ class DbService {
                       (record['clockOut'] != null || !isClockIn)
                   ? 'complete'
                   : 'pending',
-          'synced': 0,
+          'synced': resolvedSynced,
         },
         where: 'id = ?',
         whereArgs: [record['id']],
@@ -320,7 +327,7 @@ class DbService {
         'created_at': now,
         'updated_at': now,
         'status': 'pending',
-        'synced': 0,
+        'synced': synced,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     }
   }
@@ -365,26 +372,34 @@ class DbService {
     );
   }
 
-  Future<bool> hasClockedInToday(String employeeId) async {
+  /// Get attendance record for today (checks both local and UTC date strings)
+  Future<Map<String, dynamic>?> getTodayAttendance(String employeeId) async {
     final db = await database;
-    final today = DateTime.now().toUtc().toIso8601String().substring(0, 10);
-    final result = await db.query(
+    final todayLocal = DateTime.now().toIso8601String().substring(0, 10);
+    final todayUtc = DateTime.now().toUtc().toIso8601String().substring(0, 10);
+
+    final results = await db.query(
       'attendance',
-      where: 'employeeId = ? AND date = ? AND clockIn IS NOT NULL',
-      whereArgs: [employeeId, today],
+      where: 'employeeId = ? AND (date = ? OR date = ?)',
+      whereArgs: [employeeId, todayLocal, todayUtc],
+      orderBy: 'id DESC',
+      limit: 1,
     );
-    return result.isNotEmpty;
+
+    if (results.isNotEmpty) {
+      return results.first;
+    }
+    return null;
+  }
+
+  Future<bool> hasClockedInToday(String employeeId) async {
+    final record = await getTodayAttendance(employeeId);
+    return record != null && record['clockIn'] != null;
   }
 
   Future<bool> hasClockedOutToday(String employeeId) async {
-    final db = await database;
-    final today = DateTime.now().toUtc().toIso8601String().substring(0, 10);
-    final result = await db.query(
-      'attendance',
-      where: 'employeeId = ? AND date = ? AND clockOut IS NOT NULL',
-      whereArgs: [employeeId, today],
-    );
-    return result.isNotEmpty;
+    final record = await getTodayAttendance(employeeId);
+    return record != null && record['clockOut'] != null;
   }
 
   Future<void> updateSyncError(int id, String error) async {
@@ -539,6 +554,9 @@ class DbService {
         if (record['clockOut'] != null && existing['clockOut'] == null) {
           existing['clockOut'] = record['clockOut'];
         }
+        if (record['synced'] == 0 || existing['synced'] == 0) {
+          existing['synced'] = 0;
+        }
         existing['status'] =
             (existing['clockIn'] != null && existing['clockOut'] != null)
                 ? 'complete'
@@ -562,6 +580,7 @@ class DbService {
           'clockIn': record['clockIn'],
           'clockOut': record['clockOut'],
           'status': record['status'],
+          'synced': record['synced'],
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         },
         where: 'id = ?',

@@ -8,6 +8,7 @@ import 'package:path/path.dart' as path;
 import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/api_error_helper.dart';
+import 'db_service.dart';
 
 class ApiService {
   // static const String _baseUrl = "https://faceapp-api.mindrops.com/api/v1/hr";
@@ -357,6 +358,180 @@ class ApiService {
         'id': null,
         'message': 'Failed to fetch login status: $error',
       };
+    }
+  }
+
+  Future<bool> syncPendingAttendance() async {
+    try {
+      final db = DbService();
+      await db.init();
+      final prefs = await SharedPreferences.getInstance();
+      final authToken = prefs.getString('auth_token') ?? '';
+      if (authToken.isEmpty) {
+        print('[SYNC] Auth token is missing, skipping sync');
+        return false;
+      }
+
+      final unsyncedRecords = await db.getUnsyncedAttendance();
+      if (unsyncedRecords.isEmpty) {
+        print('[SYNC] No unsynced attendance records.');
+        return true;
+      }
+
+      print('[SYNC] Syncing ${unsyncedRecords.length} unsynced attendance records');
+
+      for (var record in unsyncedRecords) {
+        try {
+          final recordId = record['id'] as int;
+          String userId = record['employeeId']?.toString() ?? '';
+          if (userId.isEmpty || userId == 'unknown' || userId == 'null') {
+            userId = prefs.getString('user_id') ?? '';
+          }
+          final name =
+              record['name']?.toString() ??
+              prefs.getString('user_name') ??
+              '';
+          final date = record['date']?.toString() ?? '';
+          final createdById = prefs.getString('user_id') ?? userId;
+          final clockInStr = record['clockIn'] as String?;
+          final clockOutStr = record['clockOut'] as String?;
+
+          print(
+            '[SYNC] Record: id=$recordId, userId=$userId, date=$date, clockIn=$clockInStr, clockOut=$clockOutStr',
+          );
+
+          bool clockInDone = (clockInStr == null);
+          bool clockOutDone = (clockOutStr == null);
+
+          // 1. Sync clockIn if present
+          if (clockInStr != null) {
+            final clockInPayload = {
+              'attendance': true,
+              'userId': userId,
+              'name': name,
+              'clockIn': DateTime.parse(clockInStr).toUtc().toIso8601String(),
+              'Date': date,
+              'clockInCreatedById': createdById,
+            };
+
+            try {
+              final response = await http
+                  .post(
+                    Uri.parse(EnvConfig.buildApiUrl('attendence')),
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'Authorization': 'Bearer $authToken',
+                    },
+                    body: jsonEncode(clockInPayload),
+                  )
+                  .timeout(const Duration(seconds: 30));
+
+              print(
+                '[SYNC] ClockIn response: ${response.statusCode} - ${response.body}',
+              );
+
+              if (response.statusCode == 200 || response.statusCode == 201) {
+                clockInDone = true;
+                final responseData = jsonDecode(response.body);
+                final attId = responseData['data']?['id']?.toString();
+                if (attId != null) {
+                  await prefs.setString('attendance_id', attId);
+                }
+              } else {
+                final bodyLower = response.body.toLowerCase();
+                if (response.statusCode == 400 &&
+                    (bodyLower.contains('already') ||
+                        bodyLower.contains('exists') ||
+                        bodyLower.contains('duplicate') ||
+                        bodyLower.contains('clocked in'))) {
+                  clockInDone = true;
+                  print('[SYNC] ClockIn already on server.');
+                } else {
+                  clockInDone = false;
+                  await db.updateSyncError(
+                    recordId,
+                    'Failed clock-in: ${response.statusCode} ${response.body}',
+                  );
+                }
+              }
+            } catch (netErr) {
+              print('[SYNC] Network error syncing clockIn: $netErr');
+              clockInDone = false;
+            }
+          }
+
+          // 2. Sync clockOut if present (never blocked by clock-in)
+          if (clockOutStr != null) {
+            final clockOutPayload = {
+              'attendance': false,
+              'userId': userId,
+              'name': name,
+              'clockOut':
+                  DateTime.parse(clockOutStr).toUtc().toIso8601String(),
+              'Date': date,
+              'clockOutCreatedById': createdById,
+            };
+
+            try {
+              final response = await http
+                  .post(
+                    Uri.parse(EnvConfig.buildApiUrl('attendence')),
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'Authorization': 'Bearer $authToken',
+                    },
+                    body: jsonEncode(clockOutPayload),
+                  )
+                  .timeout(const Duration(seconds: 30));
+
+              print(
+                '[SYNC] ClockOut response: ${response.statusCode} - ${response.body}',
+              );
+
+              if (response.statusCode == 200 || response.statusCode == 201) {
+                clockOutDone = true;
+                await prefs.setBool('isClockedIn', false);
+                await prefs.remove('attendance_id');
+                await prefs.remove('clock_in_date');
+              } else {
+                final bodyLower = response.body.toLowerCase();
+                if (response.statusCode == 400 &&
+                    (bodyLower.contains('already') ||
+                        bodyLower.contains('clocked out') ||
+                        bodyLower.contains('completed'))) {
+                  clockOutDone = true;
+                  await prefs.setBool('isClockedIn', false);
+                  await prefs.remove('attendance_id');
+                  await prefs.remove('clock_in_date');
+                  print('[SYNC] ClockOut already on server.');
+                } else {
+                  clockOutDone = false;
+                  await db.updateSyncError(
+                    recordId,
+                    'Failed clock-out: ${response.statusCode} ${response.body}',
+                  );
+                }
+              }
+            } catch (netErr) {
+              print('[SYNC] Network error syncing clockOut: $netErr');
+              clockOutDone = false;
+            }
+          }
+
+          // 3. Mark record as synced if both parts succeeded
+          if (clockInDone && clockOutDone) {
+            await db.markAttendanceAsSynced(recordId);
+            print('[SYNC] Record id=$recordId marked as synced.');
+          }
+        } catch (e) {
+          print('[SYNC] Error syncing record: $e');
+          await db.updateSyncError(record['id'] as int, e.toString());
+        }
+      }
+      return true;
+    } catch (e) {
+      print('[SYNC] Top-level sync error: $e');
+      return false;
     }
   }
 }
