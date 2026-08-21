@@ -140,9 +140,9 @@ class FaceEnrollmentService {
         imageBytes: imageBytes,
         faceId: faceId,
       );
-    } on Exception catch (e) {
-      debugPrint('[FaceEnrollmentService] enrollFromUrl error: $e');
-      return EnrollmentResult.fail('Could not download photo: $e');
+    } catch (e, st) {
+      debugPrint('[FaceEnrollmentService] enrollFromUrl error: $e\n$st');
+      return EnrollmentResult.fail('Could not process photo: $e');
     }
   }
 

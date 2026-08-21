@@ -424,20 +424,30 @@ class AuthService {
     }
 
     _isFaceSyncInProgress = true;
+    bool dialogShown = false;
     try {
       // Show loading dialog
       if (context.mounted) {
-        _showFaceSyncLoadingDialog(context);
+        dialogShown = true;
+        _showFaceSyncLoadingDialog(
+          context,
+          title: 'Syncing Face Recognition',
+          subtitle: 'Downloading secure photo & generating AI face embeddings...',
+        );
       }
 
       final result = await FaceEnrollmentService.enrollFromUrl(
         photoUrl: photoUrl,
         faceId:   faceId,
+      ).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => EnrollmentResult.fail('Face sync timed out. Please check your internet connection.'),
       );
 
-      // Dismiss loading dialog
-      if (context.mounted) {
+      // Dismiss loading dialog immediately
+      if (dialogShown && context.mounted) {
         Navigator.of(context, rootNavigator: true).pop();
+        dialogShown = false;
       }
 
       if (result.success) {
@@ -449,22 +459,7 @@ class AuthService {
           backgroundColor: const Color(0xFF5097C9),
           textColor: Colors.white,
         );
-      } else if (!result.success && context.mounted) {
-      Fluttertoast.showToast(
-        msg: result.errorMessage ?? 'Face data sync failed.',
-        toastLength: Toast.LENGTH_LONG,
-        gravity: ToastGravity.BOTTOM,
-        backgroundColor: Colors.orange,
-        textColor: Colors.white,
-      );
-      // Show modern retry dialog
-        Fluttertoast.showToast(
-          msg: result.errorMessage ?? 'Face data sync failed.',
-          toastLength: Toast.LENGTH_LONG,
-          gravity: ToastGravity.BOTTOM,
-          backgroundColor: Colors.orange,
-          textColor: Colors.white,
-        );
+      } else if (context.mounted) {
         // Show modern retry dialog
         showDialog<void>(
           context: context,
@@ -573,7 +568,14 @@ class AuthService {
           ),
         );
       }
+    } catch (e, st) {
+      debugPrint('[AuthService] enrollUserFace error: $e\n$st');
     } finally {
+      if (dialogShown && context.mounted) {
+        try {
+          Navigator.of(context, rootNavigator: true).pop();
+        } catch (_) {}
+      }
       _isFaceSyncInProgress = false;
     }
   }
@@ -602,6 +604,7 @@ class AuthService {
     }
 
     _isFaceSyncInProgress = true;
+    bool dialogShown = false;
     try {
       debugPrint('[AuthService] ensureUserFaceEnrolled — not in gallery, fetching photo for $userId');
 
@@ -623,6 +626,7 @@ class AuthService {
 
       // Show loading dialog
       if (context.mounted) {
+        dialogShown = true;
         _showFaceSyncLoadingDialog(
           context,
           title: 'Syncing Face Recognition',
@@ -633,11 +637,15 @@ class AuthService {
       final result = await FaceEnrollmentService.enrollFromUrl(
         photoUrl: photoUrl,
         faceId: userId,
+      ).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => EnrollmentResult.fail('Face sync timed out. Please check your internet connection.'),
       );
 
-      // Dismiss loading dialog
-      if (context.mounted) {
+      // Dismiss loading dialog immediately
+      if (dialogShown && context.mounted) {
         Navigator.of(context, rootNavigator: true).pop();
+        dialogShown = false;
       }
 
       if (result.success) {
@@ -659,7 +667,14 @@ class AuthService {
           textColor: Colors.white,
         );
       }
+    } catch (e, st) {
+      debugPrint('[AuthService] ensureUserFaceEnrolled error: $e\n$st');
     } finally {
+      if (dialogShown && context.mounted) {
+        try {
+          Navigator.of(context, rootNavigator: true).pop();
+        } catch (_) {}
+      }
       _isFaceSyncInProgress = false;
     }
   }
