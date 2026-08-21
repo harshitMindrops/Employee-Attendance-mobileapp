@@ -323,12 +323,28 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun openNativeTrackingSetting(action: String): Boolean {
+        if (action == "open_permission_settings" || action == LocationTrackingForegroundService.ACTION_OPEN_APP_SETTINGS) {
+            val permissionIntent = Intent("android.intent.action.MANAGE_APP_PERMISSIONS").apply {
+                putExtra(Intent.EXTRA_PACKAGE_NAME, packageName)
+                putExtra("android.intent.extra.PACKAGE_NAME", packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val openedDirectPermissions = runCatching {
+                startActivity(permissionIntent)
+                true
+            }.getOrDefault(false)
+
+            if (openedDirectPermissions) {
+                return true
+            }
+        }
+
         val intent =
             when (action) {
                 LocationTrackingForegroundService.ACTION_OPEN_LOCATION_SETTINGS ->
                     Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
 
-                LocationTrackingForegroundService.ACTION_OPEN_APP_SETTINGS ->
+                LocationTrackingForegroundService.ACTION_OPEN_APP_SETTINGS, "open_permission_settings" ->
                     Intent(
                         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.fromParts("package", packageName, null)

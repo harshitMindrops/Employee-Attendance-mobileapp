@@ -80,8 +80,6 @@ class _bottomNavBarState extends State<bottomNavBar>
       // and enroll. If already enrolled, this is a fast no-op.
       if (mounted) {
         await AuthService.ensureUserFaceEnrolled(context);
-        // Also consume any pending login-time enrollment (e.g. OTP just completed).
-        await AuthService.enrollUserFace(context);
       }
       unawaited(ApiService().syncPendingAttendance());
     });

@@ -95,6 +95,7 @@ class TrackingService {
   String _trackingProfile = 'balanced';
   String get _apiUrl => EnvConfig.buildApiUrl("location-log");
   Timer? _foregroundTimer;
+  bool _isRequestingPermissions = false;
   final ValueNotifier<TrackingHealthState> trackingHealth =
       ValueNotifier(TrackingHealthState.idle());
   static Completer<bool>? _locationSyncLockCompleter;
@@ -732,8 +733,7 @@ class TrackingService {
     }
 
     if (Platform.isAndroid && permission != LocationPermission.always) {
-      await Geolocator.openAppSettings();
-      return;
+      await Permission.locationAlways.request();
     }
 
     if (Platform.isAndroid) {
@@ -746,6 +746,11 @@ class TrackingService {
   }
 
   Future<bool> requestLocationPermissions({BuildContext? context}) async {
+    if (_isRequestingPermissions) {
+      print('Permission request already in progress, skipping duplicate.');
+      return false;
+    }
+    _isRequestingPermissions = true;
     print('Requesting location permissions...');
     try {
       final deviceInfo = DeviceInfoPlugin();
@@ -779,9 +784,8 @@ class TrackingService {
       }
 
       if (Platform.isAndroid && permission != LocationPermission.always) {
-        await AppSettings.openAppSettings();
-        permission = await Geolocator.requestPermission();
-        if (permission != LocationPermission.always) {
+        final alwaysStatus = await Permission.locationAlways.request();
+        if (!alwaysStatus.isGranted && permission == LocationPermission.denied) {
           print('Background location permission not granted');
           return false;
         }
@@ -813,6 +817,8 @@ class TrackingService {
     } catch (e) {
       print('Error requesting permissions: $e');
       return false;
+    } finally {
+      _isRequestingPermissions = false;
     }
   }
 

@@ -265,6 +265,7 @@ class AuthService {
   /// Consumed by [enrollUserFace].
   static String? _lastLoginFaceId;
   static String? _lastLoginPhotoUrl;
+  static bool _isFaceSyncInProgress = false;
 
   /// Enroll the logged-in user's face in the local SDK gallery.
   ///
@@ -411,31 +412,44 @@ class AuthService {
       return;
     }
 
-    // Show loading dialog
-    if (context.mounted) {
-      _showFaceSyncLoadingDialog(context);
+    if (_isFaceSyncInProgress) {
+      debugPrint('[AuthService] enrollUserFace — sync already in progress, skipping duplicate.');
+      return;
     }
 
-    final result = await FaceEnrollmentService.enrollFromUrl(
-      photoUrl: photoUrl,
-      faceId:   faceId,
-    );
-
-    // Dismiss loading dialog
-    if (context.mounted) {
-      Navigator.of(context, rootNavigator: true).pop();
+    final identityService = await FaceEnrollmentService.getIdentityService();
+    if (identityService.registeredFaceIds.contains(faceId)) {
+      debugPrint('[AuthService] enrollUserFace — already enrolled: $faceId, skipping.');
+      return;
     }
 
-    if (result.success) {
-      debugPrint('[AuthService] enrollUserFace ✓ faceId=$faceId');
-      Fluttertoast.showToast(
-        msg: 'Face data synced successfully!',
-        toastLength: Toast.LENGTH_SHORT,
-        gravity: ToastGravity.BOTTOM,
-        backgroundColor: const Color(0xFF5097C9),
-        textColor: Colors.white,
+    _isFaceSyncInProgress = true;
+    try {
+      // Show loading dialog
+      if (context.mounted) {
+        _showFaceSyncLoadingDialog(context);
+      }
+
+      final result = await FaceEnrollmentService.enrollFromUrl(
+        photoUrl: photoUrl,
+        faceId:   faceId,
       );
-    } else if (!result.success && context.mounted) {
+
+      // Dismiss loading dialog
+      if (context.mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+
+      if (result.success) {
+        debugPrint('[AuthService] enrollUserFace ✓ faceId=$faceId');
+        Fluttertoast.showToast(
+          msg: 'Face data synced successfully!',
+          toastLength: Toast.LENGTH_SHORT,
+          gravity: ToastGravity.BOTTOM,
+          backgroundColor: const Color(0xFF5097C9),
+          textColor: Colors.white,
+        );
+      } else if (!result.success && context.mounted) {
       Fluttertoast.showToast(
         msg: result.errorMessage ?? 'Face data sync failed.',
         toastLength: Toast.LENGTH_LONG,
@@ -444,114 +458,123 @@ class AuthService {
         textColor: Colors.white,
       );
       // Show modern retry dialog
-      showDialog<void>(
-        context: context,
-        builder: (ctx) => Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.1),
-                  blurRadius: 28,
-                  offset: const Offset(0, 10),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF0F0),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFFFFCDD2)),
+        Fluttertoast.showToast(
+          msg: result.errorMessage ?? 'Face data sync failed.',
+          toastLength: Toast.LENGTH_LONG,
+          gravity: ToastGravity.BOTTOM,
+          backgroundColor: Colors.orange,
+          textColor: Colors.white,
+        );
+        // Show modern retry dialog
+        showDialog<void>(
+          context: context,
+          builder: (ctx) => Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+            child: Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.1),
+                    blurRadius: 28,
+                    offset: const Offset(0, 8),
                   ),
-                  child: const Icon(
-                    Icons.error_outline_rounded,
-                    color: Color(0xFFD32F2F),
-                    size: 30,
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.warning_amber_rounded,
+                      color: Colors.orange,
+                      size: 36,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Face Setup Incomplete',
-                  style: GoogleFonts.poppins(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFF182D3B),
+                  const SizedBox(height: 18),
+                  Text(
+                    'Face Sync Issue',
+                    style: GoogleFonts.poppins(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF182D3B),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '${result.errorMessage}\n\nYou can still log in, but face recognition may require your photo to be updated by HR.',
-                  style: GoogleFonts.poppins(
-                    fontSize: 12.5,
-                    color: Colors.grey.shade600,
-                    height: 1.45,
+                  const SizedBox(height: 8),
+                  Text(
+                    '${result.errorMessage}\n\nYou can still log in, but face recognition may require your photo to be updated by HR.',
+                    style: GoogleFonts.poppins(
+                      fontSize: 12.5,
+                      color: Colors.grey.shade600,
+                      height: 1.45,
+                    ),
+                    textAlign: TextAlign.center,
                   ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 22),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextButton(
-                        onPressed: () => Navigator.of(ctx).pop(),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                  const SizedBox(height: 22),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
-                        ),
-                        child: Text(
-                          'Skip',
-                          style: GoogleFonts.poppins(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.grey.shade600,
+                          child: Text(
+                            'Skip',
+                            style: GoogleFonts.poppins(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.grey.shade600,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF5097C9),
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF5097C9),
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
-                        ),
-                        onPressed: () async {
-                          Navigator.of(ctx).pop();
-                          await enrollUserFace(context); // retry
-                        },
-                        child: Text(
-                          'Retry',
-                          style: GoogleFonts.poppins(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
+                          onPressed: () async {
+                            Navigator.of(ctx).pop();
+                            await enrollUserFace(context); // retry
+                          },
+                          child: Text(
+                            'Retry',
+                            style: GoogleFonts.poppins(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      );
+        );
+      }
+    } finally {
+      _isFaceSyncInProgress = false;
     }
   }
 
@@ -566,6 +589,11 @@ class AuthService {
     final userId = prefs.getString('user_id') ?? '';
     if (userId.isEmpty) return;
 
+    if (_isFaceSyncInProgress) {
+      debugPrint('[AuthService] ensureUserFaceEnrolled — sync already in progress, skipping duplicate.');
+      return;
+    }
+
     // Fast path: check if already enrolled in the local gallery
     final identityService = await FaceEnrollmentService.getIdentityService();
     if (identityService.registeredFaceIds.contains(userId)) {
@@ -573,61 +601,66 @@ class AuthService {
       return;
     }
 
-    debugPrint('[AuthService] ensureUserFaceEnrolled — not in gallery, fetching photo for $userId');
-
-    // Try to get photo URL from SQLite first, fallback to SharedPreferences
-    String? photoUrl;
+    _isFaceSyncInProgress = true;
     try {
-      final db = DbService();
-      await db.init();
-      final person = await db.getPersonById(userId);
-      photoUrl = person?.photo;
-    } catch (e) {
-      debugPrint('[AuthService] ensureUserFaceEnrolled — SQLite read error: $e');
-    }
+      debugPrint('[AuthService] ensureUserFaceEnrolled — not in gallery, fetching photo for $userId');
 
-    if (photoUrl == null || photoUrl.isEmpty) {
-      debugPrint('[AuthService] ensureUserFaceEnrolled — no photo URL, skipping.');
-      return;
-    }
+      // Try to get photo URL from SQLite first, fallback to SharedPreferences
+      String? photoUrl;
+      try {
+        final db = DbService();
+        await db.init();
+        final person = await db.getPersonById(userId);
+        photoUrl = person?.photo;
+      } catch (e) {
+        debugPrint('[AuthService] ensureUserFaceEnrolled — SQLite read error: $e');
+      }
 
-    // Show loading dialog
-    if (context.mounted) {
-      _showFaceSyncLoadingDialog(
-        context,
-        title: 'Syncing Face Recognition',
-        subtitle: 'Preparing biometric authentication profile for offline and online recognition...',
+      if (photoUrl == null || photoUrl.isEmpty) {
+        debugPrint('[AuthService] ensureUserFaceEnrolled — no photo URL, skipping.');
+        return;
+      }
+
+      // Show loading dialog
+      if (context.mounted) {
+        _showFaceSyncLoadingDialog(
+          context,
+          title: 'Syncing Face Recognition',
+          subtitle: 'Preparing biometric authentication profile for offline and online recognition...',
+        );
+      }
+
+      final result = await FaceEnrollmentService.enrollFromUrl(
+        photoUrl: photoUrl,
+        faceId: userId,
       );
-    }
 
-    final result = await FaceEnrollmentService.enrollFromUrl(
-      photoUrl: photoUrl,
-      faceId: userId,
-    );
+      // Dismiss loading dialog
+      if (context.mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
 
-    // Dismiss loading dialog
-    if (context.mounted) {
-      Navigator.of(context, rootNavigator: true).pop();
-    }
-
-    if (result.success) {
-      debugPrint('[AuthService] ensureUserFaceEnrolled ✓ faceId=$userId');
-      Fluttertoast.showToast(
-        msg: 'Face data synced successfully!',
-        toastLength: Toast.LENGTH_SHORT,
-        gravity: ToastGravity.BOTTOM,
-        backgroundColor: const Color(0xFF5097C9),
-        textColor: Colors.white,
-      );
-    } else if (context.mounted) {
-      debugPrint('[AuthService] ensureUserFaceEnrolled ✗ ${result.errorMessage}');
-      Fluttertoast.showToast(
-        msg: result.errorMessage ?? 'Face data sync failed.',
-        toastLength: Toast.LENGTH_LONG,
-        gravity: ToastGravity.BOTTOM,
-        backgroundColor: Colors.orange,
-        textColor: Colors.white,
-      );
+      if (result.success) {
+        debugPrint('[AuthService] ensureUserFaceEnrolled ✓ faceId=$userId');
+        Fluttertoast.showToast(
+          msg: 'Face data synced successfully!',
+          toastLength: Toast.LENGTH_SHORT,
+          gravity: ToastGravity.BOTTOM,
+          backgroundColor: const Color(0xFF5097C9),
+          textColor: Colors.white,
+        );
+      } else if (context.mounted) {
+        debugPrint('[AuthService] ensureUserFaceEnrolled ✗ ${result.errorMessage}');
+        Fluttertoast.showToast(
+          msg: result.errorMessage ?? 'Face data sync failed.',
+          toastLength: Toast.LENGTH_LONG,
+          gravity: ToastGravity.BOTTOM,
+          backgroundColor: Colors.orange,
+          textColor: Colors.white,
+        );
+      }
+    } finally {
+      _isFaceSyncInProgress = false;
     }
   }
 

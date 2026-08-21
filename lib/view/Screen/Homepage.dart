@@ -48,6 +48,7 @@ class MyHomePageState extends State<MyHomePage> {
   final ImagePicker _picker = ImagePicker();
   final int _maxImages = 5;
   bool _isLoggedIn = false;
+  bool _hasLocationAlways = true;
 
   @override
   void initState() {
@@ -67,6 +68,7 @@ class MyHomePageState extends State<MyHomePage> {
     await SettingsPageState.initSettings();
 
     await _loadData();
+    await _checkLocationAlwaysStatus();
 
     if (mounted) {
       setState(() {
@@ -215,6 +217,8 @@ class MyHomePageState extends State<MyHomePage> {
     if (hasUnsyncedLocal && await _isOnline()) {
       unawaited(syncData(isManual: false));
     }
+
+    await _checkLocationAlwaysStatus();
   }
 
   Future<void> _loadData() async {
@@ -1046,77 +1050,238 @@ class MyHomePageState extends State<MyHomePage> {
     }
   }
 
+  Future<void> _checkLocationAlwaysStatus() async {
+    try {
+      if (!Platform.isAndroid) return;
+      final status = await Permission.locationAlways.status;
+      if (mounted) {
+        setState(() {
+          _hasLocationAlways = status.isGranted;
+        });
+      }
+    } catch (_) {}
+  }
+
   // Check and request permissions
   Future<bool> _checkAndRequestPermissions() async {
     try {
-      bool locationPermissionGranted = await _checkLocationPermissions();
-      // bool batteryOptimizationDisabled = await _checkBatteryOptimization();
-      // return locationPermissionGranted && batteryOptimizationDisabled;
-      return locationPermissionGranted;
+      bool locationGranted = await _checkLocationPermissions();
+      return locationGranted;
     } catch (e) {
       print('Error checking permissions: $e');
       return false;
     }
   }
 
-  // Check and request location permissions
   Future<bool> _checkLocationPermissions() async {
     try {
-      // Check Android version
-      final deviceInfo = DeviceInfoPlugin();
-      final androidInfo = await deviceInfo.androidInfo;
-      final androidVersion = androidInfo.version.sdkInt;
-
-      // Request location permissions
-      bool locationAlwaysGranted = false;
-
-      // For Android 10+ (API 29+), request background location
-      if (androidVersion >= 29) {
-        var status = await Permission.locationAlways.status;
-        if (!status.isGranted) {
-          status = await Permission.locationAlways.request();
-        }
-        locationAlwaysGranted = status.isGranted;
-      } else {
-        // For older Android versions, request location permission
-        var status = await Permission.location.status;
-        if (!status.isGranted) {
-          status = await Permission.location.request();
-        }
-        locationAlwaysGranted = status.isGranted;
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        await Geolocator.openLocationSettings();
+        return false;
       }
 
-      return locationAlwaysGranted;
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          return false;
+        }
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        return false;
+      }
+
+      if (Platform.isAndroid) {
+        final alwaysStatus = await Permission.locationAlways.status;
+        if (!alwaysStatus.isGranted) {
+          final requested = await Permission.locationAlways.request();
+          await _checkLocationAlwaysStatus();
+          return requested.isGranted;
+        }
+      }
+
+      await _checkLocationAlwaysStatus();
+      return true;
     } catch (e) {
       print('Error checking location permissions: $e');
       return false;
     }
   }
 
-  // Show dialog if permissions are not granted
-  void _showPermissionDialog() {
+  // Show rich explanatory dialog if Location Always is missing
+  void _showLocationAlwaysExplanationDialog() {
     showDialog(
       context: context,
+      barrierDismissible: true,
       builder:
-          (context) => AlertDialog(
-            title: Text('Permissions Required'),
-            content: Text(
-              'This app requires "Location Always" permission. Please enable them in settings.',
+          (BuildContext dialogContext) => AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text('Cancel'),
-              ),
-              TextButton(
-                onPressed: () async {
-                  Navigator.pop(context);
-                  // Open app settings for the user to enable permissions
-                  await openAppSettings();
-                },
-                child: Text('Open Settings'),
-              ),
-            ],
+            titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+            contentPadding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+            title: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF9800).withValues(alpha: 0.15),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.location_on_rounded,
+                    color: Color(0xFFE65100),
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Location Permission',
+                    style: GoogleFonts.poppins(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF182D3B),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Continuous shift & travel tracking requires "Allow all the time" permission.',
+                  style: GoogleFonts.poppins(
+                    fontSize: 13,
+                    color: const Color(0xFF555555),
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF4F8FB),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFD9E7F2)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '📌 How to enable:',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF182D3B),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '1. Tap "Continue" below.\n'
+                        '2. Go to Permissions > Location in Settings.\n'
+                        '3. Select "Allow all the time".',
+                        style: GoogleFonts.poppins(
+                          fontSize: 11.5,
+                          color: const Color(0xFF445566),
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(dialogContext),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF666666),
+                          side: const BorderSide(color: Color(0xFFCCCCCC)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        child: Text(
+                          'Cancel',
+                          style: GoogleFonts.poppins(fontSize: 13),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton(
+                        onPressed: () async {
+                          Navigator.pop(dialogContext);
+
+                          // 1. Check if GPS is enabled
+                          final serviceEnabled =
+                              await Geolocator.isLocationServiceEnabled();
+                          if (!serviceEnabled) {
+                            await Geolocator.openLocationSettings();
+                            return;
+                          }
+
+                          // 2. Ensure foreground location permission is granted first
+                          var fgStatus = await Permission.location.status;
+                          if (!fgStatus.isGranted) {
+                            fgStatus = await Permission.location.request();
+                            if (!fgStatus.isGranted) {
+                              if (fgStatus.isPermanentlyDenied) {
+                                await openAppSettings();
+                              }
+                              return;
+                            }
+                          }
+
+                          // 3. Request "Allow all the time" (or fallback to App Settings)
+                          final alwaysStatus =
+                              await Permission.locationAlways.request();
+                          if (!alwaysStatus.isGranted) {
+                            await TrackingService().openTrackingIssueSettings('open_permission_settings');
+                          }
+                          await _checkLocationAlwaysStatus();
+
+                          if (_hasLocationAlways && _isLoggedIn && mounted) {
+                            final activeUserId =
+                                _user?.id ?? _user?.employeeId ?? '';
+                            if (activeUserId.isNotEmpty) {
+                              await TrackingService().startTracking(
+                                userId: activeUserId,
+                                context: context,
+                              );
+                            }
+                          }
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF3F85B5),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        child: Text(
+                          'Continue',
+                          style: GoogleFonts.poppins(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
     );
   }
@@ -1430,7 +1595,86 @@ class MyHomePageState extends State<MyHomePage> {
                     ],
                   ),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
+
+                  // Location Permission Warning Banner if "Allow all the time" is missing
+                  if (!_hasLocationAlways) ...[
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 18),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF4E5),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFFFD599)),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFFE65100).withValues(alpha: 0.06),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFF9800).withValues(alpha: 0.15),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.location_on_rounded,
+                              color: Color(0xFFE65100),
+                              size: 22,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Set Location: "Allow all the time"',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: const Color(0xFFE65100),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Required to track shift hours and travel in the background.',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 11,
+                                    color: const Color(0xFF7A4B00),
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ElevatedButton(
+                            onPressed: _showLocationAlwaysExplanationDialog,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFE65100),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                              textStyle: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              elevation: 0,
+                            ),
+                            child: const Text('Fix Now'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
 
                   // Clock In / Clock Out Cards
                   Row(
@@ -1456,7 +1700,7 @@ class MyHomePageState extends State<MyHomePage> {
                                       await _checkLoginStatus();
                                     }
                                   } else {
-                                    _showPermissionDialog();
+                                    _showLocationAlwaysExplanationDialog();
                                   }
                                 }
                               : null,
